@@ -3,24 +3,18 @@ import Common
 
 @MainActor private var workspaceNameToWorkspace: [String: Workspace] = [:]
 
-@MainActor private var screenPointToPrevVisibleWorkspace: [CGPoint: String] = [:]
-@MainActor private var screenPointToVisibleWorkspace: [CGPoint: Workspace] = [:]
-@MainActor private var visibleWorkspaceToScreenPoint: [Workspace: CGPoint] = [:]
+// Visibility bookkeeping lives in MonitorStack (keyed by stable display id). See MonitorStack.swift
 
 // The returned workspace must be invisible and it must belong to the requested monitor
 @MainActor func getStubWorkspace(for monitor: Monitor) -> Workspace {
-    getStubWorkspace(forPoint: monitor.rect.topLeftCorner)
-}
-
-@MainActor
-private func getStubWorkspace(forPoint point: CGPoint) -> Workspace {
-    if let prev = screenPointToPrevVisibleWorkspace[point].map({ Workspace.get(byName: $0) }),
-       !prev.isVisible && prev.workspaceMonitor.rect.topLeftCorner == point && prev.forceAssignedMonitor == nil
+    let stack = monitor.monitorStack
+    if let prev = stack.prevVisibleWorkspaceName.map({ Workspace.get(byName: $0) }),
+       !prev.isVisible && prev.workspaceMonitor.stableId == stack.stableId && prev.forceAssignedMonitor == nil
     {
         return prev
     }
     if let candidate = Workspace.all
-        .first(where: { !$0.isVisible && $0.workspaceMonitor.rect.topLeftCorner == point })
+        .first(where: { !$0.isVisible && $0.workspaceMonitor.stableId == stack.stableId })
     {
         return candidate
     }
@@ -33,8 +27,11 @@ private func getStubWorkspace(forPoint point: CGPoint) -> Workspace {
 final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
     let name: String
     nonisolated private let nameLogicalSegments: StringLogicalSegments
-    /// `assignedMonitorPoint` must be interpreted only when the workspace is invisible
-    fileprivate var assignedMonitorPoint: CGPoint? = nil
+    /// The stack currently displaying this workspace (bidirectional with MonitorStack.visibleWorkspace).
+    /// Non-nil while the workspace is shown on an attached monitor OR held by a parked (disconnected) stack
+    var visibleOnStack: MonitorStack? = nil
+    /// The stack this workspace last belonged to. Interpreted only when the workspace is invisible
+    var assignedStackId: MonitorStableId? = nil
 
     @MainActor
     private init(_ name: String) {
@@ -88,7 +85,9 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
         workspaceNameToWorkspace = workspaceNameToWorkspace.filter { (_, workspace: Workspace) in
             config.persistentWorkspaces.contains(workspace.name) ||
                 !workspace.isEffectivelyEmpty ||
-                workspace.isVisible ||
+                // visibleOnStack (not isVisible): a parked stack's workspace must survive GC,
+                // or reattaching the display would resurrect a ghost object absent from this registry
+                workspace.visibleOnStack != nil ||
                 workspace.name == focus.workspace.name
         }
     }
@@ -103,12 +102,12 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
 
 extension Workspace {
     @MainActor
-    var isVisible: Bool { visibleWorkspaceToScreenPoint.keys.contains(self) }
+    var isVisible: Bool { visibleOnStack?.isAttached == true }
     @MainActor
     var workspaceMonitor: Monitor {
         forceAssignedMonitor
-            ?? visibleWorkspaceToScreenPoint[self]?.monitorApproximation
-            ?? assignedMonitorPoint?.monitorApproximation
+            ?? visibleOnStack?.liveMonitorApproximation
+            ?? assignedStackId.flatMap { monitorStacks[$0] }?.liveMonitorApproximation
             ?? mainMonitor
     }
 }
@@ -116,87 +115,58 @@ extension Workspace {
 extension Monitor {
     @MainActor
     var activeWorkspace: Workspace {
-        if let existing = screenPointToVisibleWorkspace[rect.topLeftCorner] {
+        if let existing = monitorStack.visibleWorkspace {
             return existing
         }
-        // What if monitor configuration changed? (frame.origin is changed)
-        rearrangeWorkspacesOnMonitors()
-        // Normally, recursion should happen only once more because we must take the value from the cache
-        // (Unless, monitor configuration data race happens)
-        return self.activeWorkspace
+        // What if monitor configuration changed? (display added/removed)
+        reconcileMonitorStacks()
+        if let existing = monitorStack.visibleWorkspace {
+            return existing
+        }
+        // This Monitor isn't part of the current topology (stale object mid-reconfiguration).
+        // Assign a stub directly instead of recursing forever
+        let stub = getStubWorkspace(for: self)
+        check(setActiveWorkspace(stub),
+              "getStubWorkspace generated incompatible stub workspace (\(stub)) for the monitor (\(name))")
+        return stub
     }
 
     @MainActor
     func setActiveWorkspace(_ workspace: Workspace) -> Bool {
-        rect.topLeftCorner.setActiveWorkspace(workspace)
-    }
-}
-
-@MainActor
-func gcMonitors() {
-    if screenPointToVisibleWorkspace.count != monitors.count {
-        rearrangeWorkspacesOnMonitors()
-    }
-}
-
-extension CGPoint {
-    @MainActor
-    fileprivate func setActiveWorkspace(_ workspace: Workspace) -> Bool {
-        if !isValidAssignment(workspace: workspace, screen: self) {
+        if !isValidAssignment(workspace: workspace, monitor: self) {
             return false
         }
-        if let prevMonitorPoint = visibleWorkspaceToScreenPoint[workspace] {
-            visibleWorkspaceToScreenPoint.removeValue(forKey: workspace)
-            screenPointToPrevVisibleWorkspace[prevMonitorPoint] =
-                screenPointToVisibleWorkspace.removeValue(forKey: prevMonitorPoint)?.name
+        let stack = monitorStack
+        if let oldStack = workspace.visibleOnStack, oldStack !== stack {
+            // The workspace is moving here from another monitor: vacate it there
+            oldStack.prevVisibleWorkspaceName = workspace.name
+            oldStack.visibleWorkspace = nil
         }
-        if let prevWorkspace = screenPointToVisibleWorkspace[self] {
-            screenPointToPrevVisibleWorkspace[self] =
-                screenPointToVisibleWorkspace.removeValue(forKey: self)?.name
-            visibleWorkspaceToScreenPoint.removeValue(forKey: prevWorkspace)
+        if let oldWorkspace = stack.visibleWorkspace, oldWorkspace !== workspace {
+            stack.prevVisibleWorkspaceName = oldWorkspace.name
+            oldWorkspace.visibleOnStack = nil
         }
-        visibleWorkspaceToScreenPoint[workspace] = self
-        screenPointToVisibleWorkspace[self] = workspace
-        workspace.assignedMonitorPoint = self
+        stack.visibleWorkspace = workspace
+        workspace.visibleOnStack = stack
+        workspace.assignedStackId = stack.stableId
         return true
     }
 }
 
 @MainActor
-private func rearrangeWorkspacesOnMonitors() {
-    let newScreens = monitors.map(\.rect.topLeftCorner)
-    var newScreenToOldScreenMapping: [CGPoint: CGPoint] = [:]
-    for (oldScreen, _) in screenPointToVisibleWorkspace {
-        guard let newScreen = newScreens.minBy({ ($0 - oldScreen).vectorLength }) else { continue }
-        if let prevOldScreen = newScreenToOldScreenMapping[newScreen] {
-            if (prevOldScreen - newScreen).vectorLength <= (oldScreen - newScreen).vectorLength {
-                // newScreen has already been assigned to a closer oldScreen.
-                continue
-            }
-        }
-        newScreenToOldScreenMapping[newScreen] = oldScreen
-    }
-
-    let oldScreenPointToVisibleWorkspace = screenPointToVisibleWorkspace
-    screenPointToVisibleWorkspace = [:]
-    visibleWorkspaceToScreenPoint = [:]
-
-    for newScreen in newScreens {
-        if let existingVisibleWorkspace = newScreenToOldScreenMapping[newScreen].flatMap({ oldScreenPointToVisibleWorkspace[$0] }),
-           newScreen.setActiveWorkspace(existingVisibleWorkspace)
-        {
-            continue
-        }
-        let stubWorkspace = getStubWorkspace(forPoint: newScreen)
-        check(newScreen.setActiveWorkspace(stubWorkspace),
-              "getStubWorkspace generated incompatible stub workspace (\(stubWorkspace)) for the monitor (\(newScreen)")
+func gcMonitors() {
+    let live = monitors
+    let needsReconcile = live.contains { monitorStacks[$0.stableId]?.visibleWorkspace == nil }
+        || monitorStacks.values.contains { stack in stack.isAttached != live.contains { $0.stableId == stack.stableId } }
+    if needsReconcile {
+        reconcileMonitorStacks()
     }
 }
 
 @MainActor
-private func isValidAssignment(workspace: Workspace, screen: CGPoint) -> Bool {
+private func isValidAssignment(workspace: Workspace, monitor: Monitor) -> Bool {
     switch workspace.forceAssignedMonitor {
-        case let forceAssigned? where forceAssigned.rect.topLeftCorner != screen: false
+        case let forceAssigned? where forceAssigned.stableId != monitor.stableId: false
         default: true
     }
 }
