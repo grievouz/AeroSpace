@@ -164,6 +164,16 @@ permission; script/reset-accessibility-permission-for-debug.sh if TCC wedges.
 Codesign cert only for install-from-sources.sh (release). DeskPad/BetterDisplay
 for virtual-monitor testing.
 
+LIVE-TEST PROTOCOL (learned 2026-07-08, the hard way): the debug build's
+toggleReleaseServerIfDebug does NOT reliably disable an already-running release
+AeroSpace - both WMs then fight over every window (heavy flicker, overlapping).
+Before launching .debug/AeroSpaceApp: `aerospace enable off` on the RELEASE CLI
+first, verify with `aerospace list-workspaces` failing/disabled, THEN launch.
+Teardown: kill debug app, `aerospace enable on`. The release app keeps its own
+workspace model while disabled, so the user's layout survives the session.
+M2 CLI parity drill (switch/BAF/summon/move-workspace-to-monitor/GC) passed
+2026-07-08 on the real 2-monitor setup; unplug/replug cable test still pending.
+
 ## 9. Milestones
 M1 Foundations: stableId + test seam + topology observer. No behavior change.
    Verify: build, 382 tests green, list-monitors unchanged.
