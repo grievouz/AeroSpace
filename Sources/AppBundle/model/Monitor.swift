@@ -3,6 +3,7 @@ import Common
 
 private struct MonitorImpl {
     let monitorAppKitNsScreenScreensId: Int
+    let stableId: MonitorStableId
     let name: String
     let rect: Rect
     let visibleRect: Rect
@@ -18,6 +19,8 @@ extension MonitorImpl: Monitor {
 protocol Monitor: AeroAny {
     /// The index in NSScreen.screens array. 1-based index
     var monitorAppKitNsScreenScreensId: Int { get }
+    /// Stable across display rearrangement and unplug/replug (display UUID). See MonitorStableId
+    var stableId: MonitorStableId { get }
     var name: String { get }
     var rect: Rect { get }
     var visibleRect: Rect { get }
@@ -29,6 +32,7 @@ protocol Monitor: AeroAny {
 final class LazyMonitor: Monitor {
     private let screen: NSScreen
     let monitorAppKitNsScreenScreensId: Int
+    let stableId: MonitorStableId
     let name: String
     let width: CGFloat
     let height: CGFloat
@@ -38,6 +42,7 @@ final class LazyMonitor: Monitor {
 
     init(monitorAppKitNsScreenScreensId: Int, isMain: Bool, _ screen: NSScreen) {
         self.monitorAppKitNsScreenScreensId = monitorAppKitNsScreenScreensId
+        self.stableId = screen.stableId(monitorAppKitNsScreenScreensId: monitorAppKitNsScreenScreensId)
         self.name = screen.localizedName
         self.width = screen.frame.width // Don't call rect because it would cause recursion during mainMonitor init
         self.height = screen.frame.height // Don't call rect because it would cause recursion during mainMonitor init
@@ -62,6 +67,7 @@ extension NSScreen {
     fileprivate func toMonitor(monitorAppKitNsScreenScreensId: Int) -> Monitor {
         MonitorImpl(
             monitorAppKitNsScreenScreensId: monitorAppKitNsScreenScreensId,
+            stableId: stableId(monitorAppKitNsScreenScreensId: monitorAppKitNsScreenScreensId),
             name: localizedName,
             rect: rect,
             visibleRect: visibleRect,
@@ -88,14 +94,31 @@ extension NSScreen {
 private let testMonitorRect = Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080)
 private let testMonitor = MonitorImpl(
     monitorAppKitNsScreenScreensId: 1,
+    stableId: MonitorStableId(raw: "test:1"),
     name: "Test Monitor",
     rect: testMonitorRect,
     visibleRect: testMonitorRect,
     isMain: true,
 )
 
+/// Test seam: unit tests can replace the monitor topology (multi-monitor tests set several).
+/// Only read/written on the main thread in tests, never touched in production.
+nonisolated(unsafe) var testMonitors: [Monitor] = [testMonitor]
+
+/// Factory for multi-monitor unit tests. The first monitor in testMonitors is treated as main.
+func makeTestMonitor(id: Int, name: String = "Test Monitor", rect: Rect, isMain: Bool) -> Monitor {
+    MonitorImpl(
+        monitorAppKitNsScreenScreensId: id,
+        stableId: MonitorStableId(raw: "test:\(id)"),
+        name: name,
+        rect: rect,
+        visibleRect: rect,
+        isMain: isMain,
+    )
+}
+
 var mainMonitor: Monitor {
-    if isUnitTest { return testMonitor }
+    if isUnitTest { return testMonitors.first { $0.isMain } ?? testMonitors.first! }
     let screens = NSScreen.screens
     // Fallback: If main screen can't be found (e.g., during display reconfiguration),
     // return screens.first or testMonitor to avoid crash
@@ -106,7 +129,7 @@ var mainMonitor: Monitor {
 
 var monitors: [Monitor] {
     isUnitTest
-        ? [testMonitor]
+        ? testMonitors
         : NSScreen.screens.enumerated().map { $0.element.toMonitor(monitorAppKitNsScreenScreensId: $0.offset + 1) }
 }
 
