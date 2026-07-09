@@ -115,6 +115,37 @@ final class UnpinnedWorkspacesTest: XCTestCase {
         assertEquals(focus.workspace.workspaceMonitor.stableId, portrait.stableId)
     }
 
+    func testMoveNodeToEmptyWorkspaceRehomesItToSubjectMonitor() async {
+        let (main, portrait) = attachSecondMonitor()
+        let portraitWsBefore = portrait.activeWorkspace
+
+        // Empty "3" was last seen on the portrait monitor (persistent workspaces keep sticky homes)
+        let three = Workspace.get(byName: "3")
+        assertTrue(portrait.setActiveWorkspace(three))
+        assertTrue(portrait.setActiveWorkspace(portraitWsBefore))
+        XCTAssertFalse(three.isVisible)
+        assertEquals(three.workspaceMonitor.stableId, portrait.stableId)
+
+        // A window on the MAIN monitor is focused; alt-shift-3 must keep it on MY monitor
+        let mainWs = main.activeWorkspace
+        assertTrue(mainWs.focusWorkspace())
+        let window = TestWindow.new(id: 42, parent: mainWs.rootTilingContainer)
+        assertTrue(window.focusWindow())
+
+        let result = await parseCommand("move-node-to-workspace 3").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        assertEquals(result.exitCode.rawValue, 0)
+        XCTAssertTrue(window.nodeWorkspace === three)
+        // The empty workspace was re-homed to the subject's monitor, i3-ephemerality style
+        assertEquals(three.workspaceMonitor.stableId, main.stableId)
+        XCTAssertTrue(portrait.activeWorkspace === portraitWsBefore) // portrait untouched
+
+        // And the follow-up `workspace 3` (the user's alt-shift-3 binding) shows it HERE
+        let result2 = await parseCommand("workspace 3").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        assertEquals(result2.exitCode.rawValue, 0)
+        XCTAssertTrue(focus.workspace === three)
+        assertEquals(focus.workspace.workspaceMonitor.stableId, main.stableId)
+    }
+
     func testDetachParksAndReattachRestoresExactly() {
         let (main, portrait) = attachSecondMonitor()
         let eleven = Workspace.get(byName: "11")
