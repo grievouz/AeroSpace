@@ -31,16 +31,18 @@ func resetManipulatedWithMouseIfPossible() async throws {
         // it was DROPPED on. The mid-drag rebinds in moveFloatingWindow race with task
         // cancellation; a stale binding would make the next layout pass teleport the window
         // to the other monitor (layoutFloatingWindow's proportional translate)
-        if let window = Window.get(byId: manipulatedWindowId),
-           case .floatingWindowsContainer = window.windowParentCases
-        {
-            if let targetWorkspace = try await window.getCenter(.cancellable)?.monitorApproximation.activeWorkspace,
+        if let window = Window.get(byId: manipulatedWindowId) {
+            // Floating drop: authoritatively rebind to the monitor the window landed on
+            // (mid-drag rebinds race with task cancellation)
+            if case .floatingWindowsContainer = window.windowParentCases,
+               let targetWorkspace = try await window.getCenter(.cancellable)?.monitorApproximation.activeWorkspace,
                targetWorkspace != window.nodeWorkspace
             {
                 _ = window.bindAsFloatingWindow(to: targetWorkspace)
             }
-            // The user was literally holding this window - it must stay MRU and focused,
-            // or the end-of-session native raise picks a tiled window and buries the float
+            // The user was literally holding this window: it stays MRU and focused.
+            // (Native raises are suppressed during manipulation, so this is also what
+            // re-establishes aerospace focus on the dropped window)
             window.markAsMostRecentChild()
             _ = window.focusWindow()
         }

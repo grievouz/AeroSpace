@@ -80,7 +80,11 @@ func runLightSession<T>(
         updateTrayText()
         SecureInputPanel.shared.refresh()
         if !event.isFocusFollowsMouse { try await layoutWorkspaces() }
-        if focusBefore != focusAfter {
+        // i3-fork: NEVER raise windows while one is being dragged/resized with the mouse.
+        // macOS cancels the user's drag when another app's window gets activated, and the
+        // raise buries the floating window being dragged. On drop, the reset path focuses
+        // the manipulated window explicitly
+        if focusBefore != focusAfter && currentlyManipulatedWithMouseWindowId == nil {
             focusAfter?.nativeFocus() // syncFocusToMacOs
         }
         if !event.isFocusFollowsMouse { scheduleCancellableCompleteRefreshSession(event) }
