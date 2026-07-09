@@ -39,6 +39,10 @@ private func moveWithMouse(_ window: Window) async throws { // todo cover with t
 
 @MainActor
 private func moveFloatingWindow(_ window: Window) async throws {
+    // i3-fork: mark floating drags like tiling drags. Without this, layoutFloatingWindow doesn't
+    // know the window is mid-drag and teleports it to its (stale) workspace's monitor whenever a
+    // rebind below lost the task-cancellation race - the "window jumps to the other screen" bug
+    currentlyManipulatedWithMouseWindowId = window.windowId
     guard let targetWorkspace = try await window.getCenter(.cancellable)?.monitorApproximation.activeWorkspace else { return }
     guard let parent = window.parent else { return }
     if targetWorkspace != parent {

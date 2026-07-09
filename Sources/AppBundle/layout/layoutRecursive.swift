@@ -70,6 +70,9 @@ private struct LayoutContext {
 extension Window {
     @MainActor
     fileprivate func layoutFloatingWindow(_ context: LayoutContext) async throws {
+        // i3-fork: same protection tiling windows get in layoutRecursive - never reposition
+        // the window that is being dragged right now
+        if windowId == currentlyManipulatedWithMouseWindowId { return }
         let workspace = context.workspace
         let windowRect = try await getAxRect(.cancellable) // Probably not idempotent
         let currentMonitor = windowRect?.center.monitorApproximation

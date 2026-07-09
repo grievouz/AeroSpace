@@ -25,8 +25,19 @@ func resizedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutabl
 
 @MainActor
 func resetManipulatedWithMouseIfPossible() async throws {
-    if currentlyManipulatedWithMouseWindowId != nil {
+    if let manipulatedWindowId = currentlyManipulatedWithMouseWindowId {
         currentlyManipulatedWithMouseWindowId = nil
+        // i3-fork: a floating drag ends here - authoritatively rebind the window to the monitor
+        // it was DROPPED on. The mid-drag rebinds in moveFloatingWindow race with task
+        // cancellation; a stale binding would make the next layout pass teleport the window
+        // to the other monitor (layoutFloatingWindow's proportional translate)
+        if let window = Window.get(byId: manipulatedWindowId),
+           case .floatingWindowsContainer = window.windowParentCases,
+           let targetWorkspace = try await window.getCenter(.cancellable)?.monitorApproximation.activeWorkspace,
+           targetWorkspace != window.nodeWorkspace
+        {
+            _ = window.bindAsFloatingWindow(to: targetWorkspace)
+        }
         for workspace in Workspace.all {
             workspace.resetResizeWeightBeforeResizeRecursive()
         }
