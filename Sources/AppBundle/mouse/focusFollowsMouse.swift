@@ -16,9 +16,11 @@ import AppKit
         return
     }
 
-    // Interestingly, this callback seems to not fire when the mouse is down which is good,
-    // because this is how I want it to work for windows/tabs/files dragging
-    focusFollowsMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { @MainActor event in
+    // .mouseMoved doesn't fire while the mouse is down (good for window-mode: no focus churn
+    // during windows/tabs/files dragging). i3-fork: .leftMouseDragged is ALSO monitored so
+    // monitor-level mode can follow the cursor across screens mid-drag, like i3/sway do
+    focusFollowsMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { @MainActor event in
+        let isDrag = event.type == .leftMouseDragged
         let location = event.locationInWindow.withYAxisFlipped
         focusFollowsTask?.cancel()
         focusFollowsTask = Task.startUnstructured { @MainActor in
@@ -31,6 +33,7 @@ import AppKit
                 try await focusMonitorUnderMouse(location, token)
                 return
             }
+            if isDrag { return } // window mode: never act during drags
             // Ignores macOS menubar dropdown, but, unfortunately, it doesn't ignore non-native menu-like fake windows.
             // todo: It would be cool to somehow reuse isWindowHeuristic logic here
             if await isAxWindowUnderMouse(location) == false {
@@ -77,7 +80,11 @@ private func focusMonitorUnderMouse(_ location: CGPoint, _ token: RunSessionGuar
     let workspace = location.monitorApproximation.activeWorkspace
     if workspace != focus.workspace {
         try await runLightSession(.focusFollowsMouse, token) {
-            _ = workspace.focusWorkspace()
+            // Workspace-only focus: retargets hotkeys WITHOUT natively raising any window.
+            // focusWorkspace() would resolve to the workspace's MRU window, and the
+            // end-of-session native sync (refresh.swift syncFocusToMacOs) would raise it -
+            // burying floating windows, incl. the one being dragged across the boundary
+            _ = setFocus(to: LiveFocus(windowOrNil: nil, workspace: workspace))
         }
     }
 }
