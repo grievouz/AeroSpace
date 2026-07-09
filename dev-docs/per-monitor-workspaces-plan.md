@@ -178,6 +178,13 @@ M2 CLI parity drill (switch/BAF/summon/move-workspace-to-monitor/GC) passed
 
 PIVOT: after M3 (per-monitor namespaces) was built and green, the actual desired
 model turned out to be Scope A, not Scope B: workspaces stay GLOBAL and UNPINNED.
+
+NAMING NOTE (verified 2026-07-08 against i3 userguide + src/workspace.c): this is
+NOT how i3 works - real i3 pins workspaces to the output they were created on and
+`workspace N` focuses THAT output (workspace_show has no re-assign path); i.e.
+upstream AeroSpace already matched i3. What this fork implements is xmonad's
+`view` semantics: invisible target -> brought to the current screen; visible on
+another screen -> focus jumps there (greedyView would swap instead).
 `workspace X`: X visible on some monitor -> jump focus there (i3 visible-case);
 X invisible -> summon it onto the focused monitor (fixes upstream's "empty
 workspaces live on the main monitor" annoyance too). workspace-back-and-forth
