@@ -68,6 +68,35 @@ struct MenuBarLabel: View {
                         itemView(for: trayItem)
                             .opacity(item.isVisible ? 1 : 0.5)
                     }
+                case .i3PerMonitor:
+                    // i3-fork: one group per monitor (left-to-right like the physical layout),
+                    // each listing that monitor's workspaces - focused filled, visible bright,
+                    // hidden non-empty dimmed. The macOS menu bar is mirrored on every display,
+                    // so both screens show the full per-monitor picture
+                    let modeItem = viewModel.trayItems.first { $0.type == .mode }
+                    if let modeItem {
+                        itemView(for: modeItem)
+                        modeSeparator(with: .monospaced)
+                    }
+                    let groups = Dictionary(
+                        grouping: viewModel.workspaces.filter { !$0.isEffectivelyEmpty || $0.isVisible },
+                        by: \.monitorId,
+                    ).sorted { $0.key < $1.key }
+                    ForEach(groups, id: \.key) { group in
+                        if group.key != groups.first?.key {
+                            groupSeparator
+                        }
+                        ForEach(group.value, id: \.name) { item in
+                            let trayItem = TrayItem(
+                                type: .workspace,
+                                name: item.name,
+                                isActive: item.isFocused,
+                                hasFullscreenWindows: item.hasFullscreenWindows,
+                            )
+                            itemView(for: trayItem)
+                                .opacity(item.isVisible ? 1 : 0.5)
+                        }
+                    }
             }
         }
     }
@@ -99,6 +128,14 @@ struct MenuBarLabel: View {
             }
         }
         .opacity(0.6)
+    }
+
+    private var groupSeparator: some View {
+        Text("\u{2502}")
+            .font(.system(.largeTitle))
+            .foregroundStyle(finalColor)
+            .bold()
+            .padding(.bottom, 6)
     }
 
     private func modeSeparator(with design: Font.Design) -> some View {

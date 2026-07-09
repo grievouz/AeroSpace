@@ -45,6 +45,7 @@ enum AxPermissionStatus: Equatable {
         let hasFullscreenWindows = $0.allLeafWindowsRecursive.contains { $0.isFullscreen }
         return WorkspaceViewModel(
             name: $0.name,
+            monitorId: $0.workspaceMonitor.monitorId_oneBased ?? 0,
             suffix: suffix,
             isFocused: focus.workspace == $0,
             isEffectivelyEmpty: $0.isEffectivelyEmpty,
@@ -72,6 +73,8 @@ enum AxPermissionStatus: Equatable {
 
 struct WorkspaceViewModel: Hashable {
     let name: String
+    /// i3-fork: sorted monitor id of the workspace's monitor, for per-monitor tray grouping
+    let monitorId: Int
     let suffix: String
     let isFocused: Bool
     let isEffectivelyEmpty: Bool
