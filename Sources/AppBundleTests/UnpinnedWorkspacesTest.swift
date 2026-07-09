@@ -146,6 +146,36 @@ final class UnpinnedWorkspacesTest: XCTestCase {
         assertEquals(focus.workspace.workspaceMonitor.stableId, main.stableId)
     }
 
+    func testUnpluggingFocusedMonitorRepairsFocusToLiveMonitor() {
+        let (main, portrait) = attachSecondMonitor()
+        // Focus a workspace on the portrait monitor
+        let portraitWs = portrait.activeWorkspace
+        assertTrue(portraitWs.focusWorkspace())
+        assertEquals(focus.workspace.workspaceMonitor.stableId, portrait.stableId)
+
+        // Unplug the portrait (the focused monitor)
+        testMonitors = [main]
+        reconcileMonitorStacks()
+
+        // Focus must NOT be stranded on the now-parked, invisible portrait workspace
+        XCTAssertTrue(focus.workspace.isVisible)
+        assertEquals(focus.workspace.workspaceMonitor.stableId, main.stableId)
+    }
+
+    func testStaleMonitorDoesNotResurrectParkedStack() {
+        let (main, portrait) = attachSecondMonitor()
+        let portraitWs = portrait.activeWorkspace
+        assertTrue(portrait.setActiveWorkspace(portraitWs))
+
+        // Unplug the portrait, then touch its stack via the STALE Monitor object
+        testMonitors = [main]
+        reconcileMonitorStacks()
+        XCTAssertFalse(portrait.monitorStack.isAttached)
+        _ = portrait.monitorStack // getter access must not re-attach it
+        XCTAssertFalse(portrait.monitorStack.isAttached)
+        XCTAssertFalse(portraitWs.isVisible)
+    }
+
     func testDetachParksAndReattachRestoresExactly() {
         let (main, portrait) = attachSecondMonitor()
         let eleven = Workspace.get(byName: "11")

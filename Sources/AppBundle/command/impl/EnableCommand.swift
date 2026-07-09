@@ -32,6 +32,11 @@ struct EnableCommand: Command {
             }
             await activateMode_nonCancellable(mainModeId)
         } else {
+            // If a window drag is in flight, disabling means the leftMouseUp handler will bail on
+            // its own isServerEnabled guard and never clear the manipulation id. A stale id makes
+            // refresh suppress every native raise after re-enable (until the next click), so clear
+            // it here
+            currentlyManipulatedWithMouseWindowId = nil
             await activateMode_nonCancellable(nil)
         }
         return .succ
