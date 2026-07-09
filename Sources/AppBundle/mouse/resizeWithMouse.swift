@@ -32,11 +32,17 @@ func resetManipulatedWithMouseIfPossible() async throws {
         // cancellation; a stale binding would make the next layout pass teleport the window
         // to the other monitor (layoutFloatingWindow's proportional translate)
         if let window = Window.get(byId: manipulatedWindowId),
-           case .floatingWindowsContainer = window.windowParentCases,
-           let targetWorkspace = try await window.getCenter(.cancellable)?.monitorApproximation.activeWorkspace,
-           targetWorkspace != window.nodeWorkspace
+           case .floatingWindowsContainer = window.windowParentCases
         {
-            _ = window.bindAsFloatingWindow(to: targetWorkspace)
+            if let targetWorkspace = try await window.getCenter(.cancellable)?.monitorApproximation.activeWorkspace,
+               targetWorkspace != window.nodeWorkspace
+            {
+                _ = window.bindAsFloatingWindow(to: targetWorkspace)
+            }
+            // The user was literally holding this window - it must stay MRU and focused,
+            // or the end-of-session native raise picks a tiled window and buries the float
+            window.markAsMostRecentChild()
+            _ = window.focusWindow()
         }
         for workspace in Workspace.all {
             workspace.resetResizeWeightBeforeResizeRecursive()

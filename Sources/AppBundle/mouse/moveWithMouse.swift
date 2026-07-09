@@ -47,6 +47,10 @@ private func moveFloatingWindow(_ window: Window) async throws {
     guard let parent = window.parent else { return }
     if targetWorkspace != parent {
         window.bindAsFloatingWindow(to: targetWorkspace)
+        // i3-fork: rebinding (unbind+bind) drops the window's most-recent-child status; without
+        // re-marking, the next focusWorkspace resolves to a TILED window and the end-of-session
+        // native raise (refresh.swift syncFocusToMacOs) buries the floating window under it
+        window.markAsMostRecentChild()
     }
 }
 
