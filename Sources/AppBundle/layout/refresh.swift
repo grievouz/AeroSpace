@@ -80,11 +80,14 @@ func runLightSession<T>(
         updateTrayText()
         SecureInputPanel.shared.refresh()
         if !event.isFocusFollowsMouse { try await layoutWorkspaces() }
-        // i3-fork: NEVER raise windows while one is being dragged/resized with the mouse.
-        // macOS cancels the user's drag when another app's window gets activated, and the
-        // raise buries the floating window being dragged. On drop, the reset path focuses
-        // the manipulated window explicitly
-        if focusBefore != focusAfter && currentlyManipulatedWithMouseWindowId == nil {
+        // i3-fork: NEVER raise a window while the left mouse button is held. macOS cancels the
+        // user's in-flight drag when another app's window is activated, and the raise buries a
+        // floating window being dragged. currentlyManipulatedWithMouseWindowId covers AeroSpace
+        // window drags; the pressedMouseButtons check also covers CONTENT drags (files, text,
+        // browser tabs) whose cross-monitor FFM would otherwise cancel the drag. On drop, the
+        // reset path (resetManipulatedWithMouseIfPossible) focuses the right window explicitly
+        let leftMouseHeld = NSEvent.pressedMouseButtons & 0x1 != 0
+        if focusBefore != focusAfter && currentlyManipulatedWithMouseWindowId == nil && !leftMouseHeld {
             focusAfter?.nativeFocus() // syncFocusToMacOs
         }
         if !event.isFocusFollowsMouse { scheduleCancellableCompleteRefreshSession(event) }

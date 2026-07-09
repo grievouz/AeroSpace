@@ -29,6 +29,14 @@ struct MoveNodeToWorkspaceCommand: Command {
                 // 'move-node-to-workspace 3' silently sends the window to the OTHER monitor.
                 // Same rule as summonOrFocus, but without making the workspace visible
                 if !targetWorkspace.isVisible && targetWorkspace.isEffectivelyEmpty {
+                    // If the empty workspace is held by a PARKED stack (display off), its
+                    // visibleOnStack still points there and would override assignedStackId in
+                    // workspaceMonitor - vacate it first so the re-home actually takes effect
+                    if let parkedStack = targetWorkspace.visibleOnStack {
+                        parkedStack.visibleWorkspace = nil
+                        parkedStack.prevVisibleWorkspaceName = targetWorkspace.name
+                        targetWorkspace.visibleOnStack = nil
+                    }
                     targetWorkspace.assignedStackId = target.workspace.workspaceMonitor.monitorStack.stableId
                 }
         }

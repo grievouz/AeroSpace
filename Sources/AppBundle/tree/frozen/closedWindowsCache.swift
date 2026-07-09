@@ -21,14 +21,19 @@ struct FrozenMonitor: Sendable {
 
 struct FrozenWorkspace: Sendable {
     let name: String
-    let monitor: FrozenMonitor // todo drop this property, once monitor to workspace assignment migrates to TreeNode
+    /// i3-fork: the workspace's STACK identity, not workspaceMonitor's live approximation.
+    /// For a parked (disconnected) stack, workspaceMonitor resolves to the nearest LIVE monitor,
+    /// so freezing it would let unlock STEAL the parked workspace onto the wrong display and
+    /// scramble everything. Freeze the true stack id so restore only touches it if that display
+    /// is actually present (else the workspace stays correctly parked)
+    let stackStableId: MonitorStableId
     let rootTilingNode: FrozenContainer
     let floatingWindows: [FrozenWindow]
     let macosUnconventionalWindows: [FrozenWindow]
 
     @MainActor init(_ workspace: Workspace) {
         name = workspace.name
-        monitor = FrozenMonitor(workspace.workspaceMonitor)
+        stackStableId = workspace.visibleOnStack?.stableId ?? workspace.assignedStackId ?? workspace.workspaceMonitor.stableId
         rootTilingNode = FrozenContainer(workspace.rootTilingContainer)
         floatingWindows = workspace.floatingWindows.map(FrozenWindow.init)
         macosUnconventionalWindows =
@@ -59,7 +64,9 @@ struct FrozenWorkspace: Sendable {
 
     for frozenWorkspace in closedWindowsCache.workspaces {
         let workspace = Workspace.get(byName: frozenWorkspace.name)
-        _ = stableIdToMonitor[frozenWorkspace.monitor.stableId]?
+        // Only re-show if the workspace's own display is present. If it was parked and still is,
+        // this maps to nothing and the workspace stays parked with its windows intact
+        _ = stableIdToMonitor[frozenWorkspace.stackStableId]?
             .singleOrNil()?
             .setActiveWorkspace(workspace)
         for frozenWindow in frozenWorkspace.floatingWindows {
