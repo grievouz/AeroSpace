@@ -30,6 +30,14 @@ func setUpWorkspacesForTests() {
             child.unbindFromParent()
         }
     }
+    // Unpinned-workspaces fork: reset per-monitor stacks and topology between tests.
+    // Also drop workspace->stack back-pointers, or GC keeps last test's workspaces alive
+    for workspace in Workspace.all {
+        workspace.visibleOnStack = nil
+        workspace.assignedStackId = nil
+    }
+    monitorStacks = [:]
+    testMonitors = [makeTestMonitor(id: 1, rect: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080), isMain: true)]
     check(Workspace.get(byName: "setUpWorkspacesForTests").focusWorkspace())
     Workspace.garbageCollectUnusedWorkspaces()
     check(focus.workspace.isEffectivelyEmpty)

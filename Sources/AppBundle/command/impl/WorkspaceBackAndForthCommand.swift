@@ -6,6 +6,8 @@ struct WorkspaceBackAndForthCommand: Command {
     /*conforms*/ let shouldResetClosedWindowsCache = false
 
     func run(_ env: CmdEnv, _ io: CmdIo) -> BinaryExitCode {
-        return .from(bool: prevFocusedWorkspace?.focusWorkspace() != nil)
+        // Unpinned-workspaces fork: back-and-forth follows the same rule as `workspace X` -
+        // an invisible prev workspace is summoned to the focused monitor
+        return .from(bool: prevFocusedWorkspace?.summonOrFocus(on: focus.workspace.workspaceMonitor) != nil)
     }
 }

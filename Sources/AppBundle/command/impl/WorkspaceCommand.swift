@@ -34,7 +34,9 @@ struct WorkspaceCommand: Command {
                     .succ(io.err("Workspace '\(workspaceName)' is already focused. Tip: use --fail-if-noop to exit with non-zero code"))
             }
         } else {
-            return .from(bool: Workspace.get(byName: workspaceName).focusWorkspace())
+            // Unpinned-workspaces fork: invisible workspaces come to the target monitor
+            // (usually the focused one) instead of teleporting focus to wherever they last lived
+            return .from(bool: Workspace.get(byName: workspaceName).summonOrFocus(on: focusedWs.workspaceMonitor))
         }
     }
 }

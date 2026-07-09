@@ -174,25 +174,27 @@ workspace model while disabled, so the user's layout survives the session.
 M2 CLI parity drill (switch/BAF/summon/move-workspace-to-monitor/GC) passed
 2026-07-08 on the real 2-monitor setup; unplug/replug cable test still pending.
 
-## 9. Milestones
-M1 Foundations: stableId + test seam + topology observer. No behavior change.
-   Verify: build, 382 tests green, list-monitors unchanged.
-M2 Registry swap keeping ONE shared namespace (temporary intern table), stacks
-   keyed by stableId, closedWindowsCache to stableId, reconcile replaces
-   rearrange. Behavior ~parity; unplug/replug now UUID-correct.
-   Verify: daily-drive parity + lock/unlock + unplug/replug.
-M3 FLAG DAY: identity (stack,name), focus inversion, de-teleported setFocus,
-   per-monitor prev, shims live, refresh hide-loop, tray stack-aware.
-   Verify on 2 monitors: independent same-name ws; switching isolation;
-   desktop-click; per-monitor back-and-forth; edge crossing; hide corners.
-M4 Transfers: move-workspace-to-monitor, summon, move-node-to-workspace,
-   resolveWorkspaceByBareName + force-assignment hint, on-window-detected.
-   Verify: user's app-routing config lands right; collision rename; summon.
-M5 Topology + CLI/event polish: park/reattach e2e, focus repair,
-   list-workspaces --monitor stableId, AEROSPACE_FOCUSED_MONITOR_ID, event
-   monitorId, config warning.
-   Verify: unplug portrait mid-use / replug exact restore; sleep/wake; lock.
-M6 Tests + docs + install-from-sources.sh (self-signed cert) for daily driving.
+## 9. Milestones (REVISED 2026-07-08: Scope pivot)
+
+PIVOT: after M3 (per-monitor namespaces) was built and green, the actual desired
+model turned out to be Scope A, not Scope B: workspaces stay GLOBAL and UNPINNED.
+`workspace X`: X visible on some monitor -> jump focus there (i3 visible-case);
+X invisible -> summon it onto the focused monitor (fixes upstream's "empty
+workspaces live on the main monitor" annoyance too). workspace-back-and-forth
+follows the same rule. Force-assignment still pins (never summoned).
+The M3 flag-day commit was dropped (reset, never pushed). M1+M2 retained.
+
+M1 DONE: stable display-UUID monitor identity + multi-monitor test seam +
+   didChangeScreenParametersNotification observer.
+M2 DONE (live-verified incl. cable pull): MonitorStack registry keyed by
+   stableId, global namespace kept; parking + exact restore on replug;
+   closedWindowsCache by stableId.
+M3 DONE (pivoted): Workspace.summonOrFocus(on:) + WorkspaceCommand +
+   WorkspaceBackAndForthCommand routed through it. 388/388 tests green incl.
+   UnpinnedWorkspacesTest (6 scenarios incl. force-assignment pin).
+M4 NEXT: live test unpinned build -> install-from-sources for daily driving ->
+   i3-style per-monitor sketchybar workspace bar (list-workspaces --monitor,
+   exec-on-workspace-change; see AeroSpace goodies doc).
 
 ## 10. Risks
 1. Display UUID stability (clones/no-EDID-serial): dedupe by screens-index,
