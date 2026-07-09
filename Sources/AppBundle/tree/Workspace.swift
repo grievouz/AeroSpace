@@ -101,15 +101,16 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
 }
 
 extension Workspace {
-    /// Unpinned-workspaces fork: workspaces are global and don't belong to a monitor.
-    /// Switching to a workspace brings it to where you are:
-    /// - visible on some monitor -> jump focus there (i3 semantics for the visible case)
-    /// - invisible -> summon it onto the given monitor, then focus it
+    /// Exact-i3 workspace switching (verified against i3 src/workspace.c):
+    /// - workspace WITH windows -> pinned to its monitor: focus jumps there (i3 workspace_show)
+    /// - EMPTY workspace -> materializes on the given (focused) monitor, mimicking i3's
+    ///   destroy-empty-on-leave + recreate-on-current-output behavior. Fixes upstream
+    ///   AeroSpace teleporting focus to empty persistent workspaces' sticky monitors.
     /// workspace-to-monitor-force-assignment still wins: a force-pinned workspace never moves
     /// (setActiveWorkspace refuses, and focusWorkspace falls back to focusing it in place).
     @MainActor
     func summonOrFocus(on monitor: Monitor) -> Bool {
-        if !isVisible {
+        if !isVisible && isEffectivelyEmpty {
             _ = monitor.setActiveWorkspace(self)
         }
         return focusWorkspace()

@@ -2,9 +2,10 @@
 import Common
 import XCTest
 
-/// The heart of the unpinned-workspaces fork: workspaces are global and do NOT belong to a
-/// monitor. `workspace X` brings an invisible X to the focused monitor; a workspace visible
-/// on another monitor gets focus jumped to it instead (i3 semantics for the visible case).
+/// Exact-i3 workspace switching (verified against i3 src/workspace.c):
+/// - a workspace WITH windows is pinned to its monitor - switching to it jumps focus there
+/// - an EMPTY workspace materializes on the focused monitor (i3 destroys empty workspaces
+///   on leave and recreates them on the current output; our persistent workspaces mimic that)
 @MainActor
 final class UnpinnedWorkspacesTest: XCTestCase {
     override func setUp() async throws {
@@ -20,24 +21,47 @@ final class UnpinnedWorkspacesTest: XCTestCase {
         return (main, portrait)
     }
 
-    func testSwitchToInvisibleWorkspaceSummonsItToFocusedMonitor() async {
+    func testSwitchToEmptyInvisibleWorkspaceSummonsItToFocusedMonitor() async {
         let (main, portrait) = attachSecondMonitor()
         let portraitWsBefore = portrait.activeWorkspace
 
-        // "5" was last seen on the portrait monitor, but is invisible now
+        // Empty "5" was last seen on the portrait monitor, but is invisible now
         let five = Workspace.get(byName: "5")
         assertTrue(portrait.setActiveWorkspace(five))
         assertTrue(portrait.setActiveWorkspace(portraitWsBefore)) // hide 5 again
         XCTAssertFalse(five.isVisible)
         assertEquals(five.workspaceMonitor.stableId, portrait.stableId) // sticky: still "lives" on portrait
 
-        // Focus is on the main monitor; alt-5 must bring 5 HERE, not teleport focus to portrait
+        // Focus is on the main monitor; alt-5 must bring empty 5 HERE (i3 recreates empty
+        // workspaces on the current output), not teleport focus to portrait
         assertTrue(main.activeWorkspace.focusWorkspace())
         let result = await parseCommand("workspace 5").cmdOrDie.run(.defaultEnv, .emptyStdin)
         assertEquals(result.exitCode.rawValue, 0)
         assertEquals(focus.workspace.name, "5")
         assertEquals(focus.workspace.workspaceMonitor.stableId, main.stableId) // summoned to main
         XCTAssertTrue(portrait.activeWorkspace === portraitWsBefore) // portrait untouched
+    }
+
+    func testSwitchToPopulatedInvisibleWorkspaceJumpsToItsMonitor() async {
+        let (main, portrait) = attachSecondMonitor()
+        let portraitWsBefore = portrait.activeWorkspace
+
+        // Populated "5" lives on the portrait monitor, invisible behind portraitWsBefore
+        let five = Workspace.get(byName: "5")
+        TestWindow.new(id: 1, parent: five.rootTilingContainer)
+        assertTrue(portrait.setActiveWorkspace(five))
+        assertTrue(portrait.setActiveWorkspace(portraitWsBefore)) // hide 5 again
+        XCTAssertFalse(five.isVisible)
+        XCTAssertFalse(five.isEffectivelyEmpty)
+
+        // i3 pinning: a workspace with windows stays on its monitor; focus JUMPS there
+        assertTrue(main.activeWorkspace.focusWorkspace())
+        let mainWsBefore = main.activeWorkspace
+        let result = await parseCommand("workspace 5").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        assertEquals(result.exitCode.rawValue, 0)
+        assertEquals(focus.workspace.name, "5")
+        assertEquals(focus.workspace.workspaceMonitor.stableId, portrait.stableId) // NOT summoned
+        XCTAssertTrue(main.activeWorkspace === mainWsBefore) // main untouched
     }
 
     func testSwitchToWorkspaceVisibleOnOtherMonitorJumpsFocus() async {

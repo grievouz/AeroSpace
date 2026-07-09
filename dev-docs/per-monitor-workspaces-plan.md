@@ -179,12 +179,16 @@ M2 CLI parity drill (switch/BAF/summon/move-workspace-to-monitor/GC) passed
 PIVOT: after M3 (per-monitor namespaces) was built and green, the actual desired
 model turned out to be Scope A, not Scope B: workspaces stay GLOBAL and UNPINNED.
 
-NAMING NOTE (verified 2026-07-08 against i3 userguide + src/workspace.c): this is
-NOT how i3 works - real i3 pins workspaces to the output they were created on and
-`workspace N` focuses THAT output (workspace_show has no re-assign path); i.e.
-upstream AeroSpace already matched i3. What this fork implements is xmonad's
-`view` semantics: invisible target -> brought to the current screen; visible on
-another screen -> focus jumps there (greedyView would swap instead).
+SEMANTICS (final, verified 2026-07-08 against i3 userguide + src/workspace.c):
+EXACT-i3. Real i3: workspaces are pinned to the output they were created on;
+workspace_show only jumps focus (no re-assign path; even warps the pointer);
+BUT empty workspaces are destroyed on leave (tree_close_internal) and recreated
+on the CURRENT output. Upstream AeroSpace matched the pinning but not the
+empty-workspace ephemerality - with persistent-workspaces, empty ones teleport
+focus to their sticky monitor. The fork's summonOrFocus reproduces i3 exactly:
+populated -> pinned, focus jumps; empty -> materializes on the focused monitor.
+(An intermediate xmonad-view variant - summon even populated ones - was built
+and then tightened to exact-i3 by gating the summon on isEffectivelyEmpty.)
 `workspace X`: X visible on some monitor -> jump focus there (i3 visible-case);
 X invisible -> summon it onto the focused monitor (fixes upstream's "empty
 workspaces live on the main monitor" annoyance too). workspace-back-and-forth
