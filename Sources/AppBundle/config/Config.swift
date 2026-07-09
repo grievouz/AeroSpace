@@ -65,6 +65,17 @@ struct Config: ConvenienceMutable {
 
 struct FocusFollowsMouse: ConvenienceMutable {
     var enabled: Bool = false
+    var mode: FocusFollowsMouseMode = .window
+}
+
+enum FocusFollowsMouseMode: String, Sendable {
+    /// Hovering any window focuses (and thereby raises) it - full i3 FFM. macOS has no
+    /// always-on-top layer for floating windows, so hover-raising buries them; 'monitor'
+    /// is usually the saner choice here
+    case window
+    /// i3-fork: focus only follows the cursor ACROSS monitors (hotkeys act where the
+    /// cursor is); within a monitor, window focus stays keyboard-driven, nothing re-raises
+    case monitor
 }
 
 enum ConfigVersion: Int, Comparable, CaseIterable, Sendable, CustomStringConvertible {

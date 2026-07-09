@@ -24,6 +24,13 @@ import AppKit
         focusFollowsTask = Task.startUnstructured { @MainActor in
             guard let token: RunSessionGuard = .isServerEnabled else { return }
             try checkCancellation()
+            if config.focusFollowsMouse.mode == .monitor {
+                // i3-fork monitor-level mode: only follow the cursor across monitors.
+                // Never touches window focus within a monitor (no hover-raising -
+                // macOS lacks an always-on-top layer, hover-raise buries floating windows)
+                try await focusMonitorUnderMouse(location, token)
+                return
+            }
             // Ignores macOS menubar dropdown, but, unfortunately, it doesn't ignore non-native menu-like fake windows.
             // todo: It would be cool to somehow reuse isWindowHeuristic logic here
             if await isAxWindowUnderMouse(location) == false {
