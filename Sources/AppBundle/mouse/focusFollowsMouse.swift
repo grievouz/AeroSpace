@@ -30,7 +30,7 @@ import AppKit
                 // i3-fork monitor-level mode: only follow the cursor across monitors.
                 // Never touches window focus within a monitor (no hover-raising -
                 // macOS lacks an always-on-top layer, hover-raise buries floating windows)
-                try await focusMonitorUnderMouse(location, token)
+                try await focusMonitorUnderMouse(location, token, isDrag: isDrag)
                 return
             }
             if isDrag { return } // window mode: never act during drags
@@ -39,7 +39,7 @@ import AppKit
             if await isAxWindowUnderMouse(location) == false {
                 // i3-fork: i3/sway move focus between outputs even over an empty desktop.
                 // Without this, hotkeys keep acting on the previously focused monitor
-                try await focusMonitorUnderMouse(location, token)
+                try await focusMonitorUnderMouse(location, token, isDrag: false)
                 return
             }
             try checkCancellation()
@@ -65,7 +65,7 @@ import AppKit
             } else {
                 // i3-fork: cursor is over this monitor but not over any managed window
                 // (desktop icons view, gaps of an empty workspace, ...) - still focus the monitor
-                try await focusMonitorUnderMouse(location, token)
+                try await focusMonitorUnderMouse(location, token, isDrag: false)
             }
         }
     }
@@ -75,16 +75,23 @@ import AppKit
 /// the focused one (over an empty desktop or between windows), focus that monitor's active
 /// workspace so hotkeys act where the cursor is - like crossing outputs does in i3/sway
 @MainActor
-private func focusMonitorUnderMouse(_ location: CGPoint, _ token: RunSessionGuard) async throws {
+private func focusMonitorUnderMouse(_ location: CGPoint, _ token: RunSessionGuard, isDrag: Bool) async throws {
     try checkCancellation()
     let workspace = location.monitorApproximation.activeWorkspace
     if workspace != focus.workspace {
         try await runLightSession(.focusFollowsMouse, token) {
-            // Workspace-only focus: retargets hotkeys WITHOUT natively raising any window.
-            // focusWorkspace() would resolve to the workspace's MRU window, and the
-            // end-of-session native sync (refresh.swift syncFocusToMacOs) would raise it -
-            // burying floating windows, incl. the one being dragged across the boundary
-            _ = setFocus(to: LiveFocus(windowOrNil: nil, workspace: workspace))
+            if isDrag {
+                // Mid-drag: retarget hotkeys only. A full focus would resolve the target
+                // workspace's MRU window and the native raise would make macOS CANCEL the
+                // user's in-flight drag (and bury the floating window being dragged).
+                // (Belt: raises are also suppressed while a window is manipulated)
+                _ = setFocus(to: LiveFocus(windowOrNil: nil, workspace: workspace))
+            } else {
+                // Plain cursor crossing: full i3 semantics - focus the monitor's most
+                // recent window so typing follows the cursor across outputs. Raising the
+                // MRU window is z-order neutral (it is the last-raised window anyway)
+                _ = workspace.focusWorkspace()
+            }
         }
     }
 }
