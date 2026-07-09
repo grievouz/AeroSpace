@@ -26,7 +26,12 @@ import AppKit
             try checkCancellation()
             // Ignores macOS menubar dropdown, but, unfortunately, it doesn't ignore non-native menu-like fake windows.
             // todo: It would be cool to somehow reuse isWindowHeuristic logic here
-            if await isAxWindowUnderMouse(location) == false { return }
+            if await isAxWindowUnderMouse(location) == false {
+                // i3-fork: i3/sway move focus between outputs even over an empty desktop.
+                // Without this, hotkeys keep acting on the previously focused monitor
+                try await focusMonitorUnderMouse(location, token)
+                return
+            }
             try checkCancellation()
             let workspace = location.monitorApproximation.activeWorkspace
             var window: Window? = nil
@@ -47,7 +52,25 @@ import AppKit
                     _ = window.focusWindow()
                     window.nativeFocus()
                 }
+            } else {
+                // i3-fork: cursor is over this monitor but not over any managed window
+                // (desktop icons view, gaps of an empty workspace, ...) - still focus the monitor
+                try await focusMonitorUnderMouse(location, token)
             }
+        }
+    }
+}
+
+/// i3-fork: monitor-level focus-follows-mouse. When the cursor sits on a monitor that isn't
+/// the focused one (over an empty desktop or between windows), focus that monitor's active
+/// workspace so hotkeys act where the cursor is - like crossing outputs does in i3/sway
+@MainActor
+private func focusMonitorUnderMouse(_ location: CGPoint, _ token: RunSessionGuard) async throws {
+    try checkCancellation()
+    let workspace = location.monitorApproximation.activeWorkspace
+    if workspace != focus.workspace {
+        try await runLightSession(.focusFollowsMouse, token) {
+            _ = workspace.focusWorkspace()
         }
     }
 }
