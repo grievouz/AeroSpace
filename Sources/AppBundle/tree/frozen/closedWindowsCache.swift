@@ -13,7 +13,7 @@ struct FrozenMonitor: Sendable {
     let stableId: MonitorStableId
     let visibleWorkspace: String
 
-    @MainActor init(_ monitor: Monitor) {
+    @MainActor init(_ monitor: MonitorInfo) {
         stableId = monitor.stableId
         visibleWorkspace = monitor.activeWorkspace.name
     }
@@ -50,7 +50,7 @@ struct FrozenWorkspace: Sendable {
     }
     closedWindowsCache = FrozenWorld(
         workspaces: allWs.map { FrozenWorkspace($0) },
-        monitors: monitors.map(FrozenMonitor.init),
+        monitors: monitorInfos.map(FrozenMonitor.init),
         windowIds: allWindowIds,
     )
 }
@@ -59,7 +59,7 @@ struct FrozenWorkspace: Sendable {
     if !closedWindowsCache.windowIds.contains(newlyDetectedWindow.windowId) {
         return false
     }
-    let monitors = monitors
+    let monitors = monitorInfos
     let stableIdToMonitor = monitors.grouped { $0.stableId }
 
     for frozenWorkspace in closedWindowsCache.workspaces {

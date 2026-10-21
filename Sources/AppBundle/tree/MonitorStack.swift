@@ -29,16 +29,16 @@ import Common
     }
 
     /// The live monitor currently backing this stack. nil while parked
-    var liveMonitor: Monitor? { monitors.first { $0.stableId == stableId } }
+    var liveMonitor: MonitorInfo? { monitorInfos.first { $0.stableId == stableId } }
 
     /// Best live representation of this stack's position: its own monitor, or (while parked)
     /// the live monitor closest to where the display used to be
-    var liveMonitorApproximation: Monitor { liveMonitor ?? lastKnownTopLeft.monitorApproximation }
+    var liveMonitorApproximation: MonitorInfo { liveMonitor ?? lastKnownTopLeft.monitorApproximation }
 }
 
 @MainActor var monitorStacks: [MonitorStableId: MonitorStack] = [:]
 
-extension Monitor {
+extension MonitorInfo {
     /// The monitor's stack. Lazily created. Does NOT touch attachment/position:
     /// a STALE Monitor object (a display no longer in the live topology, reached mid-
     /// reconfiguration) must not resurrect its parked stack. reconcileMonitorStacks is the
@@ -63,7 +63,7 @@ extension Monitor {
 /// - a display that (re)appeared -> its stack is re-attached (restoring the parked workspace)
 ///   or freshly created with a stub workspace
 @MainActor func reconcileMonitorStacks() {
-    let live = monitors
+    let live = monitorInfos
     let liveIds = live.map(\.stableId).toSet()
     var anyDetached = false
     // Park first, so parked workspaces read as invisible when stubs are picked below
@@ -89,7 +89,7 @@ extension Monitor {
     if anyDetached && !reconcileReentrancyGuard {
         let focusedStack = focus.workspace.visibleOnStack
             ?? focus.workspace.assignedStackId.flatMap { monitorStacks[$0] }
-        if focusedStack?.isAttached != true, let live = mainMonitor.monitorStack.visibleWorkspace {
+        if focusedStack?.isAttached != true, let live = mainMonitorInfo.monitorStack.visibleWorkspace {
             reconcileReentrancyGuard = true
             defer { reconcileReentrancyGuard = false }
             _ = live.focusWorkspace()

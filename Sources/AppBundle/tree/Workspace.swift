@@ -6,7 +6,7 @@ import Common
 // Visibility bookkeeping lives in MonitorStack (keyed by stable display id). See MonitorStack.swift
 
 // The returned workspace must be invisible and it must belong to the requested monitor
-@MainActor func getStubWorkspace(for monitor: Monitor) -> Workspace {
+@MainActor func getStubWorkspace(for monitor: MonitorInfo) -> Workspace {
     let stack = monitor.monitorStack
     if let prev = stack.prevVisibleWorkspaceName.map({ Workspace.get(byName: $0) }),
        !prev.isVisible && prev.workspaceMonitor.stableId == stack.stableId && prev.forceAssignedMonitor == nil
@@ -109,7 +109,7 @@ extension Workspace {
     /// workspace-to-monitor-force-assignment still wins: a force-pinned workspace never moves
     /// (setActiveWorkspace refuses, and focusWorkspace falls back to focusing it in place).
     @MainActor
-    func summonOrFocus(on monitor: Monitor) -> Bool {
+    func summonOrFocus(on monitor: MonitorInfo) -> Bool {
         if !isVisible && isEffectivelyEmpty {
             _ = monitor.setActiveWorkspace(self)
         }
@@ -119,15 +119,15 @@ extension Workspace {
     @MainActor
     var isVisible: Bool { visibleOnStack?.isAttached == true }
     @MainActor
-    var workspaceMonitor: Monitor {
+    var workspaceMonitor: MonitorInfo {
         forceAssignedMonitor
             ?? visibleOnStack?.liveMonitorApproximation
             ?? assignedStackId.flatMap { monitorStacks[$0] }?.liveMonitorApproximation
-            ?? mainMonitor
+            ?? mainMonitorInfo
     }
 }
 
-extension Monitor {
+extension MonitorInfo {
     @MainActor
     var activeWorkspace: Workspace {
         if let existing = monitorStack.visibleWorkspace {
@@ -170,7 +170,7 @@ extension Monitor {
 
 @MainActor
 func gcMonitors() {
-    let live = monitors
+    let live = monitorInfos
     let needsReconcile = live.contains { monitorStacks[$0.stableId]?.visibleWorkspace == nil }
         || monitorStacks.values.contains { stack in stack.isAttached != live.contains { $0.stableId == stack.stableId } }
     if needsReconcile {
@@ -179,7 +179,7 @@ func gcMonitors() {
 }
 
 @MainActor
-private func isValidAssignment(workspace: Workspace, monitor: Monitor) -> Bool {
+private func isValidAssignment(workspace: Workspace, monitor: MonitorInfo) -> Bool {
     switch workspace.forceAssignedMonitor {
         case let forceAssigned? where forceAssigned.stableId != monitor.stableId: false
         default: true

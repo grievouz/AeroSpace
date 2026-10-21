@@ -13,7 +13,7 @@ final class UnpinnedWorkspacesTest: XCTestCase {
     }
 
     /// Mirrors the real target setup: landscape main + portrait secondary
-    private func attachSecondMonitor() -> (main: Monitor, portrait: Monitor) {
+    private func attachSecondMonitor() -> (main: MonitorInfo, portrait: MonitorInfo) {
         let main = testMonitors[0]
         let portrait = makeTestMonitor(id: 2, name: "Portrait", rect: Rect(topLeftX: -1440, topLeftY: -652, width: 1440, height: 2560), isMain: false)
         testMonitors = [main, portrait]
@@ -197,7 +197,7 @@ final class UnpinnedWorkspacesTest: XCTestCase {
         let (main, portrait) = attachSecondMonitor()
 
         // Pin "P" to the portrait (monitor 1 in sortedMonitors order: portrait is leftmost)
-        let sorted = sortedMonitors
+        let sorted = sortedMonitorInfos
         let portraitSortedId = (sorted.firstIndex { $0.stableId == portrait.stableId }).orDie() + 1
         config.workspaceToMonitorForceAssignment = ["P": [.sequenceNumber(portraitSortedId)]]
         defer { config.workspaceToMonitorForceAssignment = [:] }
