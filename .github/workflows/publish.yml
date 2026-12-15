@@ -41,7 +41,7 @@ jobs:
         run: |
           gh release create "per-monitor-v$VERSION" ".release/AeroSpace-v$VERSION.zip" \
             --target "$GITHUB_SHA" --title "AeroSpace per-monitor $VERSION" \
-            --notes "Ad-hoc signed build from $GITHUB_SHA. Install with brew install --cask grievouz/tap/aerospace-per-monitor"
+            --notes "Ad-hoc signed build from $GITHUB_SHA. Install with brew install --cask grievouz/tap/aerospace"
 
   tap:
     needs: release
@@ -59,7 +59,7 @@ jobs:
           zip="AeroSpace-v$VERSION.zip"
           gh release download "per-monitor-v$VERSION" -R "$GITHUB_REPOSITORY" -p "$zip"
           sha=$(sha256sum "$zip" | cut -d' ' -f1)
-          file=Casks/aerospace-per-monitor.rb
+          file=Casks/aerospace.rb
           if [[ -f "$file" ]]; then
             previous=$(awk '/^  version / {gsub(/"/, "", $2); print $2}' "$file")
             if [[ "$(printf '%s\n' "$previous" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]]; then
@@ -68,16 +68,16 @@ jobs:
             fi
           fi
           cat > "$file" <<EOF
-          cask "aerospace-per-monitor" do
+          cask "aerospace" do
             version "$VERSION"
             sha256 "$sha"
 
             url "https://github.com/grievouz/AeroSpace/releases/download/per-monitor-v#{version}/AeroSpace-v#{version}.zip"
-            name "AeroSpace Per Monitor"
+            name "AeroSpace"
             desc "Tiling window manager with per-monitor workspaces"
             homepage "https://github.com/grievouz/AeroSpace"
 
-            conflicts_with cask: ["aerospace", "aerospace-dev"]
+            conflicts_with cask: "aerospace-dev"
             depends_on macos: :ventura
 
             app "AeroSpace-v#{version}/AeroSpace.app"
@@ -97,5 +97,5 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add "$file"
           git diff --cached --quiet && exit 0
-          git commit -m "aerospace-per-monitor $VERSION"
+          git commit -m "aerospace $VERSION"
           git push origin HEAD:main
