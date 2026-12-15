@@ -8,6 +8,6 @@ struct WorkspaceBackAndForthCommand: Command {
     func run(_ env: CmdEnv, _ io: CmdIo) -> BinaryExitCode {
         // Unpinned-workspaces fork: back-and-forth follows the same rule as `workspace X` -
         // an invisible prev workspace is summoned to the focused monitor
-        return .from(bool: prevFocusedWorkspace?.summonOrFocus(on: focus.workspace.workspaceMonitor) != nil)
+        return .from(bool: prevFocusedWorkspace?.summonOrFocus(on: globalFocus.workspace.workspaceMonitorInfo) == true)
     }
 }

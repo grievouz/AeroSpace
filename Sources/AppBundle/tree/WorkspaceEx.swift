@@ -8,7 +8,7 @@ extension Workspace {
                 let orientation: Orientation = switch config.defaultRootContainerOrientation {
                     case .horizontal: .h
                     case .vertical: .v
-                    case .auto: workspaceMonitor.then { $0.width >= $0.height } ? .h : .v
+                    case .auto: workspaceMonitorInfo.then { $0.width >= $0.height } ? .h : .v
                 }
                 return TilingContainer(parent: self, adaptiveWeight: 1, orientation, config.defaultRootContainerLayout, index: INDEX_BIND_LAST)
             case 1:
@@ -51,11 +51,31 @@ extension Workspace {
         }
     }
 
-    @MainActor var forceAssignedMonitor: MonitorInfo? {
+    @MainActor func summonOrFocus(on monitor: MonitorInfo) -> Bool {
+        if !isVisible && isEffectivelyEmpty {
+            _ = monitor.setVisibleWorkspace(self)
+        }
+        return focusWorkspace()
+    }
+
+    @MainActor var isSelectedOnMonitor: Bool {
+        (parent as? WorkspacesContainer)?.visibleWorkspaceNameOrStale == name
+    }
+
+    @MainActor var isVisible: Bool {
+        isSelectedOnMonitor && (parent?.parent as? Monitor)?.isAttached == true
+    }
+
+    @MainActor var workspaceMonitorInfo: MonitorInfo { // todo revisit this API (rename)
+        let info = nodeMonitorInfo.orDie()
+        return (parent?.parent as? Monitor)?.isAttached == false ? info.rect.topLeftCorner.monitorApproximation : info
+    }
+
+    @MainActor var forceAssignedMonitorInfo: MonitorInfo? {
         guard let monitorDescriptions = config.workspaceToMonitorForceAssignment[name] else { return nil }
-        let sortedMonitors = sortedMonitorInfos
+        let sortedMonitors = globalSortedMonitorInfos
         return monitorDescriptions.lazy
-            .compactMap { $0.resolveMonitor(sortedMonitors: sortedMonitors) }
+            .compactMap { $0.resolveMonitorInfo(sortedMonitors: sortedMonitors) }
             .first
     }
 }

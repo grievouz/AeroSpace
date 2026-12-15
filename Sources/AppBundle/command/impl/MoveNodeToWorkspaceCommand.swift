@@ -23,21 +23,8 @@ struct MoveNodeToWorkspaceCommand: Command {
                 targetWorkspace = ws
             case .direct(let name):
                 targetWorkspace = Workspace.get(byName: name.raw)
-                // i3-fork: an EMPTY invisible workspace behaves as if it doesn't exist (i3
-                // destroys empty workspaces; our persistent ones emulate that). Re-home it to
-                // the subject window's monitor instead of wherever it was last seen - otherwise
-                // 'move-node-to-workspace 3' silently sends the window to the OTHER monitor.
-                // Same rule as summonOrFocus, but without making the workspace visible
                 if !targetWorkspace.isVisible && targetWorkspace.isEffectivelyEmpty {
-                    // If the empty workspace is held by a PARKED stack (display off), its
-                    // visibleOnStack still points there and would override assignedStackId in
-                    // workspaceMonitor - vacate it first so the re-home actually takes effect
-                    if let parkedStack = targetWorkspace.visibleOnStack {
-                        parkedStack.visibleWorkspace = nil
-                        parkedStack.prevVisibleWorkspaceName = targetWorkspace.name
-                        targetWorkspace.visibleOnStack = nil
-                    }
-                    targetWorkspace.assignedStackId = target.workspace.workspaceMonitor.monitorStack.stableId
+                    _ = target.workspace.workspaceMonitorInfo.bindWorkspace(targetWorkspace)
                 }
         }
         return moveWindowToWorkspace(window, targetWorkspace, io, focusFollowsWindow: args.focusFollowsWindow, failIfNoop: args.failIfNoop)

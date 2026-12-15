@@ -1,8 +1,9 @@
 @testable import AppBundle
+import AppKit
 import Common
 import Foundation
 import HotKey
-import XCTest
+import Testing
 
 let projectRoot: URL = {
     var url = URL(filePath: #filePath).absoluteURL
@@ -12,6 +13,35 @@ let projectRoot: URL = {
     }
     return url
 }()
+
+var name: String { Test.current.orDie().name }
+
+extension Trait where Self == SerializedGloballyTrait {
+    // todo: make tests parallel
+    static var serializedGlobally: Self { SerializedGloballyTrait() }
+}
+
+struct SerializedGloballyTrait: SuiteTrait, TestTrait, TestScoping {
+    var isRecursive: Bool { true }
+
+    @concurrent func provideScope(for test: Test, testCase: Test.Case?, performing function: @concurrent @Sendable () async throws -> Void) async throws {
+        try await runExclusively(function)
+    }
+}
+
+@MainActor private var previousTestCompletion: Task<Void, Never>? = nil
+
+// todo: that's a cool serialization trick AI came up with.
+// - I need to think if I need to serialize refreshing sessions like this
+// - I also need to understand how it relates to AwaitableOneTimeLatch
+@MainActor private func runExclusively(_ body: @concurrent @Sendable () async throws -> Void) async throws {
+    let previous = previousTestCompletion
+    let (completion, completionContinuation) = AsyncStream.makeStream(of: Never.self)
+    previousTestCompletion = Task.startUnstructured { for await _ in completion {} }
+    defer { completionContinuation.finish() }
+    await previous?.value
+    try await body()
+}
 
 @MainActor
 func setUpWorkspacesForTests() {
@@ -30,19 +60,16 @@ func setUpWorkspacesForTests() {
             child.unbindFromParent()
         }
     }
-    // Unpinned-workspaces fork: reset per-monitor stacks and topology between tests.
-    // Also drop workspace->stack back-pointers, or GC keeps last test's workspaces alive
-    for workspace in Workspace.all {
-        workspace.visibleOnStack = nil
-        workspace.assignedStackId = nil
+    unsafe testMonitors = [makeTestMonitor(id: 1, rect: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080), isMain: true)]
+    gcMonitors()
+    for monitor in Monitor.all where !monitor.isAttached {
+        monitor.getWorkspacesContainerOrCreate().visibleWorkspaceNameOrStale = nil
     }
-    monitorStacks = [:]
-    testMonitors = [makeTestMonitor(id: 1, rect: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080), isMain: true)]
     check(Workspace.get(byName: "setUpWorkspacesForTests").focusWorkspace())
     Workspace.garbageCollectUnusedWorkspaces()
-    check(focus.workspace.isEffectivelyEmpty)
-    check(focus.workspace === Workspace.all.singleOrNil(), Workspace.all.map(\.description).joined(separator: ", "))
-    check(mainMonitorInfo.setActiveWorkspace(focus.workspace))
+    check(globalFocus.workspace.isEffectivelyEmpty)
+    check(globalFocus.workspace === Workspace.all.singleOrNil(), Workspace.all.map(\.description).joined(separator: ", "))
+    check(mainMonitorInfo.setVisibleWorkspace(globalFocus.workspace))
 
     TestApp.shared.focusedWindow = nil
     TestApp.shared.windows = []
@@ -61,13 +88,13 @@ extension ParsedCmd {
     var cmdOrDie: T { cmdOrNil ?? dieT("\(self)") }
 }
 
-func testParseCommandFail(_ command: String, msg expectedMsg: String, exitCode expectedExitCode: Int32, file: StaticString = #filePath, line: UInt = #line) {
+func testParseCommandFail(_ command: String, msg expectedMsg: String, exitCode expectedExitCode: Int32, sourceLocation: SourceLocation = #_sourceLocation) {
     let parsed = parseCommand(command)
     switch parsed {
-        case .cmd(let command): XCTFail("\(command) isn't supposed to be parcelable")
+        case .cmd(let command): Issue.record(Comment(rawValue: "\(command) isn't supposed to be parcelable"))
         case .help: die() // todo test help
         case .failure(let failure):
-            assertEquals(failure, .init(expectedMsg, expectedExitCode), file: file, line: line)
+            assertEquals(failure, .init(expectedMsg, expectedExitCode), sourceLocation: sourceLocation)
     }
 }
 

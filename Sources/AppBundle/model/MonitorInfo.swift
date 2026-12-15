@@ -85,10 +85,10 @@ extension NSScreen {
     /// - For ``frame``, (0, 0) is main screen bottom left corner, and positive y-axis goes up (which is crazy).
     ///
     /// The property "normalizes" ``frame``
-    fileprivate var rect: Rect { frame.monitorFrameNormalized() }
+    fileprivate var rect: Rect { frame.withYAxisFlipped }
 
     /// Same as ``rect`` but for ``visibleFrame``
-    fileprivate var visibleRect: Rect { visibleFrame.monitorFrameNormalized() }
+    fileprivate var visibleRect: Rect { visibleFrame.withYAxisFlipped }
 }
 
 private let testMonitorInfoRect = Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080)
@@ -118,7 +118,7 @@ func makeTestMonitor(id: Int, name: String = "Test Monitor", rect: Rect, isMain:
 }
 
 var mainMonitorInfo: MonitorInfo {
-    if isUnitTest { return testMonitors.first { $0.isMain } ?? testMonitors.first! }
+    if isUnitTest { return unsafe testMonitors.first { $0.isMain } ?? testMonitors.first! }
     let screens = NSScreen.screens
     // Fallback: If main screen can't be found (e.g., during display reconfiguration),
     // return screens.first or testMonitor to avoid crash
@@ -127,12 +127,12 @@ var mainMonitorInfo: MonitorInfo {
     return LazyMonitorInfo(monitorAppKitNsScreenScreensId: screen.index + 1, isMain: true, screen.value)
 }
 
-var monitorInfos: [MonitorInfo] {
+var globalUnsortedMonitorInfos: [MonitorInfo] {
     isUnitTest
-        ? testMonitors
+        ? unsafe testMonitors
         : NSScreen.screens.enumerated().map { $0.element.toMonitorInfo(monitorAppKitNsScreenScreensId: $0.offset + 1) }
 }
 
-var sortedMonitorInfos: [MonitorInfo] {
-    monitorInfos.sortedBy([\.rect.minX, \.rect.minY])
+var globalSortedMonitorInfos: [MonitorInfo] {
+    globalUnsortedMonitorInfos.sortedBy([\.rect.minX, \.rect.minY])
 }

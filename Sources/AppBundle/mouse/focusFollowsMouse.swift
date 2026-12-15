@@ -1,4 +1,5 @@
 import AppKit
+import Common
 
 @MainActor private var focusFollowsMouseMonitor: Any? = nil
 @MainActor private var focusFollowsTask: Task<(), any Error>? = nil
@@ -21,11 +22,11 @@ import AppKit
     // monitor-level mode can follow the cursor across screens mid-drag, like i3/sway do
     focusFollowsMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { @MainActor event in
         let isDrag = event.type == .leftMouseDragged
-        let location = event.locationInWindow.withYAxisFlipped
+        let location = event.locationInWindow.asMyPoint.withYAxisFlipped
         focusFollowsTask?.cancel()
+        guard let token: RunSessionGuard = .isServerEnabled else { return }
         focusFollowsTask = Task.startUnstructured { @MainActor in
-            guard let token: RunSessionGuard = .isServerEnabled else { return }
-            try checkCancellation()
+            try checkCancellation(.cancellable)
             if config.focusFollowsMouse.mode == .monitor {
                 // i3-fork monitor-level mode: only follow the cursor across monitors.
                 // Never touches window focus within a monitor (no hover-raising -
@@ -42,11 +43,11 @@ import AppKit
                 try await focusMonitorUnderMouse(location, token, isDrag: false)
                 return
             }
-            try checkCancellation()
-            let workspace = location.monitorApproximation.activeWorkspace
+            try checkCancellation(.cancellable)
+            let workspace = location.monitorApproximation.visibleWorkspace
             var window: Window? = nil
-            for child in workspace.floatingWindowsContainer.mruChildren {
-                try checkCancellation()
+            for child in workspace.floatingWindowsContainer._mruChildren {
+                try checkCancellation(.cancellable)
                 guard let child = child as? Window else { continue }
                 guard let rect = try await child.getAxRect(.cancellable) else { continue }
                 if rect.contains(location) {
@@ -75,10 +76,10 @@ import AppKit
 /// the focused one (over an empty desktop or between windows), focus that monitor's active
 /// workspace so hotkeys act where the cursor is - like crossing outputs does in i3/sway
 @MainActor
-private func focusMonitorUnderMouse(_ location: CGPoint, _ token: RunSessionGuard, isDrag: Bool) async throws {
-    try checkCancellation()
-    let workspace = location.monitorApproximation.activeWorkspace
-    if workspace != focus.workspace {
+private func focusMonitorUnderMouse(_ location: Point, _ token: RunSessionGuard, isDrag: Bool) async throws {
+    try checkCancellation(.cancellable)
+    let workspace = location.monitorApproximation.visibleWorkspace
+    if workspace != globalFocus.workspace {
         try await runLightSession(.focusFollowsMouse, token) {
             if isDrag {
                 // Mid-drag: retarget hotkeys only. A full focus would resolve the target
@@ -97,12 +98,12 @@ private func focusMonitorUnderMouse(_ location: CGPoint, _ token: RunSessionGuar
 }
 
 @concurrent
-private nonisolated func isAxWindowUnderMouse(_ location: CGPoint) async -> Bool? {
+private nonisolated func isAxWindowUnderMouse(_ location: Point) async -> Bool? {
     let systemwide = AXUIElementCreateSystemWide()
     var element: AXUIElement?
     if unsafe AXUIElementCopyElementAtPosition(systemwide, Float(location.x), Float(location.y), &element) != .success {
         return nil
     }
     guard let element else { return nil }
-    return element.get(Ax.parentWindowRecursive) != nil || element.get(Ax.roleAttr) == kAXWindowRole
+    return element.getIndividual(Ax.parentWindowRecursive).valueOrNil != nil || element.getIndividual(Ax.roleAttr).valueOrNil == kAXWindowRole
 }

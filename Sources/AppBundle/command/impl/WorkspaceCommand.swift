@@ -36,7 +36,7 @@ struct WorkspaceCommand: Command {
         } else {
             // Unpinned-workspaces fork: invisible workspaces come to the target monitor
             // (usually the focused one) instead of teleporting focus to wherever they last lived
-            return .from(bool: Workspace.get(byName: workspaceName).summonOrFocus(on: focusedWs.workspaceMonitor))
+            return .from(bool: Workspace.get(byName: workspaceName).summonOrFocus(on: focusedWs.workspaceMonitorInfo))
         }
     }
 }
@@ -49,10 +49,10 @@ struct WorkspaceCommand: Command {
             .mapAllOrFailure(WorkspaceName.parse)
             .get()
             ?? []
-        let currentMonitor = current.workspaceMonitor
+        let currentMonitor = current.workspaceMonitorInfo
         let workspaces: [Workspace] = stdin != nil
             ? stdinWorkspaces.map { Workspace.get(byName: $0.raw) }
-            : Workspace.all.filter { $0.workspaceMonitor.rect.topLeftCorner == currentMonitor.rect.topLeftCorner }
+            : Workspace.all.filter { $0.workspaceMonitorInfo.rect.topLeftCorner == currentMonitor.rect.topLeftCorner }
                 .toSet()
                 .union([current])
                 .sorted()

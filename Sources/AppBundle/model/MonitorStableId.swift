@@ -23,7 +23,7 @@ extension NSScreen {
     /// (should not happen in practice) or the UUID can't be created.
     var displayUuidString: String? {
         guard let id = directDisplayId else { return nil }
-        guard let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return nil }
+        guard let uuid = unsafe CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return nil }
         return CFUUIDCreateString(nil, uuid) as String
     }
 
