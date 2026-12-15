@@ -25,10 +25,31 @@ jobs:
         with:
           persist-credentials: false
       - run: ./.github/gh-actions-runner-xcode-select.sh
-      - run: |
-          brew install bash fish
-          HOMEBREW_DISABLE_LOAD_FORMULA=1 brew update
-          brew install swiftly
+      # Homebrew no longer ships Intel bottles for these build tools.
+      - name: Build Bash 5
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fLsS --retry 3 -o bash.tar.gz https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz
+          echo "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba  bash.tar.gz" | shasum -a 256 -c -
+          tar -xzf bash.tar.gz
+          cd bash-5.3
+          ./configure --disable-nls --without-bash-malloc
+          make -j"$(sysctl -n hw.ncpu)" bash
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Install Fish and Swiftly
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fLsS --retry 3 -o fish.pkg https://github.com/fish-shell/fish-shell/releases/download/4.9.3/fish-4.9.3.pkg
+          echo "fb489929e25e66b8c026a1da8935f68f828134e115a1706f360ed73149b843a9  fish.pkg" | shasum -a 256 -c -
+          sudo installer -pkg fish.pkg -target /
+          curl -fLsS --retry 3 -o swiftly.pkg https://download.swift.org/swiftly/darwin/swiftly-1.2.0.pkg
+          echo "a1b48692b00ea6902957423473c87bee7c7f3e18c015a4a09317102f6820b987  swiftly.pkg" | shasum -a 256 -c -
+          installer -pkg swiftly.pkg -target CurrentUserHomeDirectory
+          echo "$HOME/.swiftly/bin" >> "$GITHUB_PATH"
+      - name: Install pinned Swift toolchain
+        run: |
+          bash --version
+          fish --version
           swiftly init --skip-install --assume-yes --verbose
           swiftly install
           swiftly run swift --version
