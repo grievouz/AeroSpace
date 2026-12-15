@@ -1,0 +1,101 @@
+name: Publish per-monitor AeroSpace
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aerospace-tap
+  cancel-in-progress: false
+
+env:
+  VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  release:
+    if: github.repository == 'grievouz/AeroSpace' && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./.github/gh-actions-runner-xcode-select.sh
+      - run: |
+          brew install bash fish
+          HOMEBREW_DISABLE_LOAD_FORMULA=1 brew update
+          brew install swiftly
+          swiftly init --skip-install --assume-yes --verbose
+          swiftly install
+          swiftly run swift --version
+      - run: ./build-release.sh --build-version "$VERSION" --codesign-identity -
+      - if: failure()
+        run: tail -100 .release/build-{cli,app}.log || true
+      - name: Publish validated universal build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "per-monitor-v$VERSION" ".release/AeroSpace-v$VERSION.zip" \
+            --target "$GITHUB_SHA" --title "AeroSpace per-monitor $VERSION" \
+            --notes "Ad-hoc signed build from $GITHUB_SHA. Install with brew install --cask grievouz/tap/aerospace-per-monitor"
+
+  tap:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: grievouz/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
+      - name: Update cask from the published ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          zip="AeroSpace-v$VERSION.zip"
+          gh release download "per-monitor-v$VERSION" -R "$GITHUB_REPOSITORY" -p "$zip"
+          sha=$(sha256sum "$zip" | cut -d' ' -f1)
+          file=Casks/aerospace-per-monitor.rb
+          if [[ -f "$file" ]]; then
+            previous=$(awk '/^  version / {gsub(/"/, "", $2); print $2}' "$file")
+            if [[ "$(printf '%s\n' "$previous" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]]; then
+              echo "A newer version is already published"
+              exit 0
+            fi
+          fi
+          cat > "$file" <<EOF
+          cask "aerospace-per-monitor" do
+            version "$VERSION"
+            sha256 "$sha"
+
+            url "https://github.com/grievouz/AeroSpace/releases/download/per-monitor-v#{version}/AeroSpace-v#{version}.zip"
+            name "AeroSpace Per Monitor"
+            desc "Tiling window manager with per-monitor workspaces"
+            homepage "https://github.com/grievouz/AeroSpace"
+
+            conflicts_with cask: ["aerospace", "aerospace-dev"]
+            depends_on macos: :ventura
+
+            app "AeroSpace-v#{version}/AeroSpace.app"
+            binary "AeroSpace-v#{version}/bin/aerospace"
+            binary "AeroSpace-v#{version}/shell-completion/zsh/_aerospace",
+                   target: "#{HOMEBREW_PREFIX}/share/zsh/site-functions/_aerospace"
+            binary "AeroSpace-v#{version}/shell-completion/bash/aerospace",
+                   target: "#{HOMEBREW_PREFIX}/etc/bash_completion.d/aerospace"
+            binary "AeroSpace-v#{version}/shell-completion/fish/aerospace.fish",
+                   target: "#{HOMEBREW_PREFIX}/share/fish/vendor_completions.d/aerospace"
+
+            Dir["#{staged_path}/AeroSpace-v#{version}/manpage/*.1"].each { |man| manpage man }
+          end
+          EOF
+          ruby -c "$file"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$file"
+          git diff --cached --quiet && exit 0
+          git commit -m "aerospace-per-monitor $VERSION"
+          git push origin HEAD:main
