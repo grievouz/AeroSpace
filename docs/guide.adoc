@@ -414,6 +414,21 @@ enable-normalization-opposite-orientation-for-nested-containers = false
 
 Unless you're hardcore i3 user who knows what they are doing, it's recommended to keep the normalizations enabled.
 
+[#dwindle]
+=== Dwindle
+
+NOTE: This is a fork feature. Upstream AeroSpace releases reject the `dwindle` key.
+
+By default, a new window joins the row or column of the focused window. With `dwindle = true`, it takes half of the focused window instead, and all other windows stay where they are.
+The longer side of the focused window is split.
+
+Dragging works the same way: drop a tiling window on another window, and it takes the half that is closest to the cursor (left, right, top or bottom).
+
+`move-node-to-workspace` and `move-node-to-monitor` split the most recent window of the target workspace.
+Windows in `accordion` containers are not split, new windows join the accordion.
+
+While dwindle is enabled, `enable-normalization-opposite-orientation-for-nested-containers` is ignored.
+
 [#floating-windows]
 === Floating windows
 

@@ -47,6 +47,8 @@ struct Config: Withable {
     var automaticallyUnhideMacosHiddenApps: Bool = false
     var accordionPadding: Int = 30
     var enableNormalizationOppositeOrientationForNestedContainers: Bool = true
+    /// i3-fork: new and dropped windows split the window they land on, instead of joining its row/column
+    var dwindle: Bool = false
     var persistentWorkspaces: OrderedSet<String> = []
     var execOnWorkspaceChange: [String] = [] // todo deprecate
     var keyMapping = KeyMapping()
@@ -62,6 +64,13 @@ struct Config: Withable {
     var modes: [String: Mode] = [:]
     var onWindowDetected: [WindowDetectedCallback] = []
     var onModeChanged: Shell<any Command> = .empty
+}
+
+extension Config {
+    /// Dwindle picks orientations by window shape, or by drop side. The normalization would override them
+    var shouldNormalizeOppositeOrientation: Bool {
+        enableNormalizationOppositeOrientationForNestedContainers && !dwindle
+    }
 }
 
 struct FocusFollowsMouse: Withable {

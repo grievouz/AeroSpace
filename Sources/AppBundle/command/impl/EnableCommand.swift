@@ -37,6 +37,7 @@ struct EnableCommand: Command {
             // refresh suppress every native raise after re-enable (until the next click), so clear
             // it here
             currentlyManipulatedWithMouseWindowId = nil
+            isResizedWithMouse = false
             await activateMode_nonCancellable(nil)
         }
         return .succ

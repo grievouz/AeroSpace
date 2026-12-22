@@ -2,6 +2,8 @@ import AppKit
 import Common
 
 @MainActor var currentlyManipulatedWithMouseWindowId: OpaqueWindowId? = nil
+/// Resizing by the left or top edge also sends 'moved' notifications. The flag tells such resize from a drag
+@MainActor var isResizedWithMouse: Bool = false
 var isLeftMouseButtonDown: Bool { NSEvent.pressedMouseButtons == 1 }
 
 @MainActor

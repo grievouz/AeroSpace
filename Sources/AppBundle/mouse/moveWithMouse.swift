@@ -64,6 +64,7 @@ private func moveTilingWindow(_ window: Window) {
     noAwait {
         guard isLeftMouseButtonDown else { return } // The mouse was released while runLightSession was awaiting. The drag is already finished
         currentlyManipulatedWithMouseWindowId = window.windowId
+        if config.dwindle { return } // The window is re-tiled on drop. See resetManipulatedWithMouseIfPossible
         window.lastAppliedLayoutPhysicalRect = nil
         let mouseLocation = mouseLocation
         let targetWorkspace = mouseLocation.monitorApproximation.visibleWorkspace

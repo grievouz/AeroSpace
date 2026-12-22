@@ -17,6 +17,7 @@ func resizedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutabl
             scheduleCancellableCompleteRefreshSession(.ax(notif))
             return
         }
+        if isLeftMouseButtonDown { isResizedWithMouse = true }
         resizeWithMouseTask?.cancel()
         resizeWithMouseTask = Task.startUnstructured {
             try checkCancellation(.cancellable)
@@ -29,6 +30,8 @@ func resizedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutabl
 
 @MainActor
 func resetManipulatedWithMouseIfPossible() async throws {
+    let wasResized = isResizedWithMouse
+    isResizedWithMouse = false
     if let manipulatedWindowId = currentlyManipulatedWithMouseWindowId {
         currentlyManipulatedWithMouseWindowId = nil
         // i3-fork: a floating drag ends here - authoritatively rebind the window to the monitor
@@ -43,6 +46,9 @@ func resetManipulatedWithMouseIfPossible() async throws {
                targetWorkspace != window.nodeWorkspace
             {
                 _ = window.bindAsFloatingWindow(to: targetWorkspace)
+            }
+            if config.dwindle, !wasResized, case .tilingContainer = window.windowParentCases {
+                dropTilingWindowForDwindle(window, at: mouseLocation)
             }
             // The user was literally holding this window: it stays MRU and focused.
             // (Native raises are suppressed during manipulation, so this is also what
