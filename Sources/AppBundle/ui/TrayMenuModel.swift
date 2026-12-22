@@ -7,11 +7,10 @@ public final class TrayMenuModel: ObservableObject {
     private init() {}
 
     @Published var trayText: String = ""
-    @Published var trayItems: [TrayItem] = []
+    @Published var modeItem: TrayItem? = nil
     /// Is "layouting" enabled
     @Published var isEnabled: Bool = true
     @Published var workspaces: [WorkspaceViewModel] = []
-    @Published var experimentalUISettings: ExperimentalUISettings = ExperimentalUISettings()
     @Published var sponsorshipMessage: String = sponsorshipPrompts.randomElement().orDie()
     @Published var lastReloadConfigContainedWarnings: Bool = false
     @Published var axPermissionStatus: AxPermissionStatus = .waitingWithPrompt {
@@ -57,22 +56,9 @@ enum AxPermissionStatus: Equatable {
             hasFullscreenWindows: hasFullscreenWindows,
         )
     }
-    var items = sortedMonitors.map {
-        let hasFullscreenWindows = $0.visibleWorkspace.allLeafWindowsRecursive.contains { $0.isFullscreen }
-        return TrayItem(
-            type: .workspace,
-            name: $0.visibleWorkspace.name,
-            isActive: $0.visibleWorkspace == focus.workspace,
-            hasFullscreenWindows: hasFullscreenWindows,
-        )
-    }
-    let mode = activeMode?.takeIf { $0 != mainModeId }?.first.map {
+    TrayMenuModel.shared.modeItem = activeMode?.takeIf { $0 != mainModeId }?.first.map {
         TrayItem(type: .mode, name: $0.uppercased(), isActive: true, hasFullscreenWindows: false)
     }
-    if let mode {
-        items.insert(mode, at: 0)
-    }
-    TrayMenuModel.shared.trayItems = items
 }
 
 struct WorkspaceViewModel: Hashable {
@@ -84,16 +70,18 @@ struct WorkspaceViewModel: Hashable {
     let isEffectivelyEmpty: Bool
     let isVisible: Bool
     let hasFullscreenWindows: Bool
+
+    var isInUse: Bool { !isEffectivelyEmpty || isVisible }
 }
 
-enum TrayItemType: String, Hashable {
+enum TrayItemType: Hashable {
     case mode
     case workspace
 }
 
 private let validLetters = "A" ... "Z"
 
-struct TrayItem: Hashable, Identifiable {
+struct TrayItem: Hashable {
     let type: TrayItemType
     let name: String
     let isActive: Bool
@@ -111,8 +99,5 @@ struct TrayItem: Hashable, Identifiable {
             case .workspace where isActive: "\(lowercasedName).square.fill"
             case .workspace: "\(lowercasedName).square"
         }
-    }
-    var id: String {
-        return type.rawValue + name
     }
 }

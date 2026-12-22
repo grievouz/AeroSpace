@@ -6,8 +6,6 @@ import SwiftUI
 struct MenuBarLabel: View {
     @Environment(\.colorScheme) var menuColorScheme: ColorScheme
     @EnvironmentObject var viewModel: TrayMenuModel
-    let color: Color?
-    let style: MenuBarStyle?
 
     let hStackSpacing = CGFloat(6)
     let itemSize = CGFloat(40)
@@ -15,12 +13,7 @@ struct MenuBarLabel: View {
     let itemCornerRadius = CGFloat(6)
 
     private var finalColor: Color {
-        return color ?? (menuColorScheme == .dark ? Color.white : Color.black)
-    }
-
-    init(style: MenuBarStyle? = nil, color: Color? = nil) {
-        self.style = style
-        self.color = color
+        menuColorScheme == .dark ? Color.white : Color.black
     }
 
     var body: some View {
@@ -48,94 +41,32 @@ struct MenuBarLabel: View {
                     .foregroundStyle(finalColor)
                     .frame(width: itemSize, height: itemSize)
             }
-            let style = style ?? viewModel.experimentalUISettings.displayStyle
-            switch style {
-                case .monospacedText: getText(for: .monospaced)
-                case .systemText: getText(for: .default)
-                case .squares: squares
-                case .i3:
-                    squares
-                    let workspaces = viewModel.workspaces.filter { !$0.isEffectivelyEmpty && !$0.isVisible }
-                    if !workspaces.isEmpty {
-                        otherWorkspaces(with: workspaces)
-                    }
-                case .i3Ordered:
-                    let modeItem = viewModel.trayItems.first { $0.type == .mode }
-                    if let modeItem {
-                        itemView(for: modeItem)
-                        modeSeparator(with: .monospaced)
-                    }
-                    let orderedWorkspaces = viewModel.workspaces.filter { !$0.isEffectivelyEmpty || $0.isVisible }
-                    ForEach(orderedWorkspaces, id: \.name) { item in
-                        let trayItem = TrayItem(
-                            type: .workspace,
-                            name: item.name,
-                            isActive: item.isFocused,
-                            hasFullscreenWindows: item.hasFullscreenWindows,
-                        )
-                        itemView(for: trayItem)
-                            .opacity(item.isVisible ? 1 : 0.5)
-                    }
-                case .i3PerMonitor:
-                    // i3-fork: one group per monitor (left-to-right like the physical layout),
-                    // each listing that monitor's workspaces - focused filled, visible bright,
-                    // hidden non-empty dimmed. The macOS menu bar is mirrored on every display,
-                    // so both screens show the full per-monitor picture
-                    let modeItem = viewModel.trayItems.first { $0.type == .mode }
-                    if let modeItem {
-                        itemView(for: modeItem)
-                        modeSeparator(with: .monospaced)
-                    }
-                    let groups = Dictionary(
-                        grouping: viewModel.workspaces.filter { !$0.isEffectivelyEmpty || $0.isVisible },
-                        by: \.monitorId,
-                    ).sorted { $0.key < $1.key }
-                    ForEach(groups, id: \.key) { group in
-                        if group.key != groups.first?.key {
-                            groupSeparator
-                        }
-                        ForEach(group.value, id: \.name) { item in
-                            let trayItem = TrayItem(
-                                type: .workspace,
-                                name: item.name,
-                                isActive: item.isFocused,
-                                hasFullscreenWindows: item.hasFullscreenWindows,
-                            )
-                            itemView(for: trayItem)
-                                .opacity(item.isVisible ? 1 : 0.5)
-                        }
-                    }
+            // i3-fork: one group per monitor (left-to-right like the physical layout),
+            // each listing that monitor's workspaces - focused filled, visible bright,
+            // hidden non-empty dimmed. The macOS menu bar is mirrored on every display,
+            // so both screens show the full per-monitor picture
+            if let modeItem = viewModel.modeItem {
+                itemView(for: modeItem)
+                modeSeparator
+            }
+            let groups = Dictionary(grouping: viewModel.workspaces.filter(\.isInUse), by: \.monitorId)
+                .sorted { $0.key < $1.key }
+            ForEach(groups, id: \.key) { group in
+                if group.key != groups.first?.key {
+                    groupSeparator
+                }
+                ForEach(group.value, id: \.name) { item in
+                    let trayItem = TrayItem(
+                        type: .workspace,
+                        name: item.name,
+                        isActive: item.isFocused,
+                        hasFullscreenWindows: item.hasFullscreenWindows,
+                    )
+                    itemView(for: trayItem)
+                        .opacity(item.isVisible ? 1 : 0.5)
+                }
             }
         }
-    }
-
-    private func getText(for design: Font.Design) -> some View {
-        Text(viewModel.trayText)
-            .font(.system(.largeTitle, design: design))
-            .foregroundStyle(finalColor)
-    }
-
-    private var squares: some View {
-        ForEach(viewModel.trayItems, id: \.id) { item in
-            itemView(for: item)
-            if item.type == .mode {
-                modeSeparator(with: .monospaced)
-            }
-        }
-    }
-
-    private func otherWorkspaces(with otherWorkspaces: [WorkspaceViewModel]) -> some View {
-        Group {
-            Text("|")
-                .font(.system(.largeTitle))
-                .foregroundStyle(finalColor)
-                .bold()
-                .padding(.bottom, 6)
-            ForEach(otherWorkspaces, id: \.name) { item in
-                itemView(for: TrayItem(type: .workspace, name: item.name, isActive: false, hasFullscreenWindows: item.hasFullscreenWindows))
-            }
-        }
-        .opacity(0.6)
     }
 
     private var groupSeparator: some View {
@@ -146,9 +77,9 @@ struct MenuBarLabel: View {
             .padding(.bottom, 6)
     }
 
-    private func modeSeparator(with design: Font.Design) -> some View {
+    private var modeSeparator: some View {
         Text(":")
-            .font(.system(.largeTitle, design: design))
+            .font(.system(.largeTitle, design: .monospaced))
             .foregroundStyle(finalColor)
             .bold()
     }

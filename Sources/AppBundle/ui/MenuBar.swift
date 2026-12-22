@@ -28,7 +28,7 @@ public func menuBar(viewModel: TrayMenuModel) -> some Scene { // todo should it 
             }
             if let token: RunSessionGuard = .isServerEnabled {
                 Text("Workspaces:")
-                ForEach(viewModel.workspaces, id: \.name) { workspace in
+                ForEach(viewModel.workspaces.filter(\.isInUse), id: \.name) { workspace in
                     Button {
                         Task.startUnstructured {
                             try await runLightSession(.menuBarButton, token) { _ = Workspace.get(byName: workspace.name).focusWorkspace() }
@@ -38,6 +38,10 @@ public func menuBar(viewModel: TrayMenuModel) -> some Scene { // todo should it 
                             Text(workspace.name + workspace.suffix).font(.system(.body, design: .monospaced))
                         }
                     }
+                }
+                let free = viewModel.workspaces.filter { !$0.isInUse }
+                if !free.isEmpty {
+                    Text("Free: " + free.map(\.name).joined(separator: " "))
                 }
                 Divider()
             }
@@ -58,7 +62,6 @@ public func menuBar(viewModel: TrayMenuModel) -> some Scene { // todo should it 
                     }
                 }
             }.keyboardShortcut("E", modifiers: .command)
-            getExperimentalUISettingsMenu(viewModel: viewModel)
             openConfigButton()
             reloadConfigButton(warningsAsErrors: false)
         } else {
