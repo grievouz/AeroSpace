@@ -49,6 +49,8 @@ func setUpWorkspacesForTests() {
     configUrl = defaultConfigUrl
     config.enableNormalizationFlattenContainers = false // Make layout tests more predictable
     config.enableNormalizationOppositeOrientationForNestedContainers = false // Make layout tests more predictable
+    config.dwindle = false // Make layout tests more predictable
+    config.shortcutHelpKey = nil // Don't register global hotkeys in tests
     config.defaultRootContainerOrientation = .horizontal // Make default layout predictable
 
     // Don't create any bindings and workspaces for tests

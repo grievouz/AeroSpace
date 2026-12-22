@@ -120,6 +120,7 @@ struct Parser<S: Withable, T>: ParserProtocol {
 private let keyMappingConfigRootKey = "key-mapping"
 private let configVersionConfigRootKey = "config-version"
 private let modeConfigRootKey = "mode"
+private let shortcutHelpKeyConfigRootKey = "shortcut-help-key"
 private let persistentWorkspacesKey = "persistent-workspaces"
 
 // For every new config option you add, think:
@@ -154,6 +155,7 @@ private let configParser: [String: any ParserProtocol<Config>] = [
 
     keyMappingConfigRootKey: Parser(\.keyMapping, skipParsing(Config().keyMapping)), // Parsed manually
     modeConfigRootKey: Parser(\.modes, skipParsing(Config().modes)), // Parsed manually
+    shortcutHelpKeyConfigRootKey: Parser(\.shortcutHelpKey, skipParsing(Config().shortcutHelpKey)), // Parsed manually
 
     "gaps": Parser(\.gaps, parseGaps),
     "focus-follows-mouse": Parser(\.focusFollowsMouse, parseFocusFollowsMouse),
@@ -274,6 +276,23 @@ struct ParseConfigResult {
     // Parse modeConfigRootKey after keyMappingConfigRootKey
     if let modes = rawTable[modeConfigRootKey].flatMap({ parseModes($0, .rootKey(modeConfigRootKey), &c, config.keyMapping.resolve()) }) {
         config.modes = modes
+    }
+
+    // Parse shortcutHelpKeyConfigRootKey after keyMappingConfigRootKey and modeConfigRootKey
+    if let raw = rawTable[shortcutHelpKeyConfigRootKey] {
+        let backtrace = ConfigBacktrace.rootKey(shortcutHelpKeyConfigRootKey)
+        config.shortcutHelpKey = parseString(raw, backtrace)
+            .flatMap { notation in
+                parseBinding(notation, backtrace, config.keyMapping.resolve())
+                    .map { HotkeyBinding($0, $1, .empty, descriptionWithKeyNotation: notation) }
+            }
+            .getOrNil(appendErrorTo: &c.errors)
+        if let key = config.shortcutHelpKey?.descriptionWithKeyCode,
+           let mode = config.modes.first(where: { $0.value.bindings.keys.contains(key) })?.key
+        {
+            c.errors.append(.init(backtrace, "'\(key)' is already bound in mode '\(mode)'"))
+            config.shortcutHelpKey = nil
+        }
     }
 
     if config.configVersion <= ._1 {

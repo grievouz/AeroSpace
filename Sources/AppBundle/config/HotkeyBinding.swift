@@ -4,6 +4,7 @@ import Foundation
 import HotKey
 
 @MainActor private var hotkeys: [String: HotKey] = [:]
+@MainActor private var shortcutHelpHotkey: HotKey? = nil
 
 @MainActor func resetHotKeys() {
     // Explicitly unregister all hotkeys. We cannot always rely on destruction of the HotKey object to trigger
@@ -12,6 +13,9 @@ import HotKey
         key.isEnabled = false
     }
     hotkeys = [:]
+    shortcutHelpHotkey?.isEnabled = false
+    shortcutHelpHotkey = nil
+    ShortcutHelpPanel.shared.close() // The key up event won't come
 }
 
 extension HotKey {
@@ -46,6 +50,19 @@ extension HotKey {
     }
     for (binding, key) in hotkeys {
         key.isEnabled = targetBindings.keys.contains(binding)
+    }
+    if targetMode == nil { // AeroSpace is disabled
+        shortcutHelpHotkey?.isEnabled = false
+        ShortcutHelpPanel.shared.close()
+    } else if let shortcutHelpHotkey {
+        shortcutHelpHotkey.isEnabled = true
+    } else if let key = config.shortcutHelpKey {
+        shortcutHelpHotkey = HotKey(
+            key: key.keyCode,
+            modifiers: key.modifiers,
+            keyDownHandler: { ShortcutHelpPanel.shared.show() },
+            keyUpHandler: { ShortcutHelpPanel.shared.close() },
+        )
     }
     let oldMode = activeMode
     activeMode = targetMode

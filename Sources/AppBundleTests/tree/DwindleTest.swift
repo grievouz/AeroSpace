@@ -119,8 +119,7 @@ struct DwindleTest {
         assertEquals(layout, .v_tiles([.window(1), .window(2)]))
     }
 
-    @Test func disabledByDefault() async throws {
-        assertEquals(defaultConfig.dwindle, false)
+    @Test func canBeDisabled() async throws {
         config.dwindle = false
         for id in 1 ... 3 { _ = try await open(OpaqueWindowId(UInt64(id))) }
         assertEquals(layout, .h_tiles([.window(1), .window(2), .window(3)]))

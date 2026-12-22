@@ -429,6 +429,13 @@ Windows in `accordion` containers are not split, new windows join the accordion.
 
 While dwindle is enabled, `enable-normalization-opposite-orientation-for-nested-containers` is ignored.
 
+[#shortcut-help]
+=== Shortcut help
+
+NOTE: This is a fork feature. Upstream AeroSpace releases reject the `shortcut-help-key` key.
+
+Hold `shortcut-help-key` (`alt-shift-slash` in the default config) to see all shortcuts from your config. The list disappears when you release the key.
+
 [#floating-windows]
 === Floating windows
 

@@ -52,6 +52,8 @@ struct Config: Withable {
     var persistentWorkspaces: OrderedSet<String> = []
     var execOnWorkspaceChange: [String] = [] // todo deprecate
     var keyMapping = KeyMapping()
+    /// i3-fork: shows the list of shortcuts while the key is held
+    var shortcutHelpKey: HotkeyBinding? = nil
     var execConfig: ExecConfig = ExecConfig()
     var focusFollowsMouse: FocusFollowsMouse = FocusFollowsMouse()
 
