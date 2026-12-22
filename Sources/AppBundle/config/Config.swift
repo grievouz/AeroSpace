@@ -47,7 +47,7 @@ struct Config: Withable {
     var automaticallyUnhideMacosHiddenApps: Bool = false
     var accordionPadding: Int = 30
     var enableNormalizationOppositeOrientationForNestedContainers: Bool = true
-    /// i3-fork: new and dropped windows split the window they land on, instead of joining its row/column
+    /// i3-fork: new and dragged windows split the window they land on, instead of joining its row/column
     var dwindle: Bool = false
     var persistentWorkspaces: OrderedSet<String> = []
     var execOnWorkspaceChange: [String] = [] // todo deprecate

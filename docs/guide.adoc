@@ -422,7 +422,7 @@ NOTE: This is a fork feature. Upstream AeroSpace releases reject the `dwindle` k
 By default, a new window joins the row or column of the focused window. With `dwindle = true`, it takes half of the focused window instead, and all other windows stay where they are.
 The longer side of the focused window is split.
 
-Dragging works the same way: drop a tiling window on another window, and it takes the half that is closest to the cursor (left, right, top or bottom).
+Dragging works the same way: drag a tiling window over another window, and it takes the half that is closest to the cursor (left, right, top or bottom). Windows rearrange while you drag.
 
 `move-node-to-workspace` and `move-node-to-monitor` split the most recent window of the target workspace.
 Windows in `accordion` containers are not split, new windows join the accordion.

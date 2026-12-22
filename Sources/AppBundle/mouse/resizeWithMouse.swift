@@ -48,7 +48,7 @@ func resetManipulatedWithMouseIfPossible() async throws {
                 _ = window.bindAsFloatingWindow(to: targetWorkspace)
             }
             if config.dwindle, !wasResized, case .tilingContainer = window.windowParentCases {
-                dropTilingWindowForDwindle(window, at: mouseLocation)
+                dragTilingWindowForDwindle(window, to: mouseLocation) // The last 'moved' notification might be missed
             }
             // The user was literally holding this window: it stays MRU and focused.
             // (Native raises are suppressed during manipulation, so this is also what

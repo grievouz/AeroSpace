@@ -25,9 +25,13 @@ struct DwindleTest {
 
     private var layout: LayoutDescription { workspace.rootTilingContainer.layoutDescription }
 
-    /// TestWindow can't be laid out for real, so assign the rects that the drop looks at
-    private func setRects(_ rects: [(TreeNode, Rect)]) {
-        for (node, rect) in rects { node.lastAppliedLayoutVirtualRect = rect }
+    /// Same steps as in a light session that is caused by mouse move
+    private func drag(_ window: Window, _ x: CGFloat, _ y: CGFloat) async throws {
+        currentlyManipulatedWithMouseWindowId = window.windowId
+        defer { currentlyManipulatedWithMouseWindowId = nil }
+        dragTilingWindowForDwindle(window, to: Point(x: x, y: y))
+        workspace.normalizeContainers()
+        try await workspace.layoutWorkspace()
     }
 
     @Test func newWindowsSpiral_evenWithoutLayoutInBetween() async throws {
@@ -88,33 +92,31 @@ struct DwindleTest {
         (Point(x: 1440, y: 20), LayoutDescription.h_tiles([.window(1), .v_tiles([.window(3), .window(2)])])),
         (Point(x: 1440, y: 1000), LayoutDescription.h_tiles([.window(1), .v_tiles([.window(2), .window(3)])])),
     ])
-    func dropSplitsOnClosestSide(_ point: Point, _ expected: LayoutDescription) async throws {
+    func dragSplitsOnClosestSide(_ point: Point, _ expected: LayoutDescription) async throws {
         let first = try await open(1)
-        let second = try await open(2)
+        _ = try await open(2)
         first.markAsMostRecentChild()
-        let third = try await open(3) // h[v[1, 3], 2]
-        setRects([
-            (first.parent as! TilingContainer, Rect(topLeftX: 0, topLeftY: 0, width: 960, height: 1080)),
-            (first, Rect(topLeftX: 0, topLeftY: 0, width: 960, height: 540)),
-            (third, Rect(topLeftX: 0, topLeftY: 540, width: 960, height: 540)),
-            (second, Rect(topLeftX: 960, topLeftY: 0, width: 960, height: 1080)),
-        ])
-        dropTilingWindowForDwindle(third, at: point)
-        workspace.normalizeContainers()
-        assertEquals(layout, expected)
+        let third = try await open(3)
+        assertEquals(layout, .h_tiles([.v_tiles([.window(1), .window(3)]), .window(2)]))
+        try await workspace.layoutWorkspace()
+        for _ in 1 ... 3 { // Further moves around the same point must not change anything
+            try await drag(third, point.x, point.y)
+            assertEquals(layout, expected)
+        }
     }
 
-    @Test func dropOnSibling_changesOrientation_dropOnItself_doesNothing() async throws {
+    @Test func dragRearrangesLive_andSlotFollowsCursor() async throws {
         let first = try await open(1)
-        let second = try await open(2)
-        setRects([
-            (first, Rect(topLeftX: 0, topLeftY: 0, width: 960, height: 1080)),
-            (second, Rect(topLeftX: 960, topLeftY: 0, width: 960, height: 1080)),
-        ])
-        dropTilingWindowForDwindle(first, at: Point(x: 100, y: 540))
+        _ = try await open(2)
+        try await workspace.layoutWorkspace()
+        try await drag(first, 100, 500) // Own slot
         assertEquals(layout, .h_tiles([.window(1), .window(2)]))
-        dropTilingWindowForDwindle(first, at: Point(x: 1440, y: 1000))
+        try await drag(first, 1440, 1000)
         assertEquals(layout, .v_tiles([.window(2), .window(1)]))
+        try await drag(first, 100, 700) // The new slot, though it's far from the previous point
+        assertEquals(layout, .v_tiles([.window(2), .window(1)]))
+        try await drag(first, 960, 50)
+        assertEquals(layout, .v_tiles([.window(1), .window(2)]))
     }
 
     @Test func disabledByDefault() async throws {

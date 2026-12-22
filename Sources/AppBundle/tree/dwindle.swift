@@ -25,9 +25,11 @@ func splitForDwindle(_ target: Window, _ direction: CardinalDirection?) -> Bindi
     return BindingData(parent: container, adaptiveWeight: WEIGHT_AUTO, index: insertionOffset)
 }
 
-/// Tiles the dragged window next to the window under the cursor. The closest edge of that window determines the side
+/// Tiles the dragged window next to the window under the cursor. The closest edge of that window determines the side.
+/// It's called on every mouse move. It doesn't flicker, because nothing changes while the cursor is inside the
+/// slot of the dragged window
 @MainActor
-func dropTilingWindowForDwindle(_ window: Window, at point: Point) {
+func dragTilingWindowForDwindle(_ window: Window, to point: Point) {
     let workspace = point.monitorApproximation.visibleWorkspace
     // Virtual rects don't have holes in place of inner gaps
     let target = point.findWindowRecursively(in: workspace.rootTilingContainer, virtual: true, fullscreenCoversAll: false)

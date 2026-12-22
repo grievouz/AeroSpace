@@ -38,6 +38,11 @@ final class TestWindow: Window, CustomStringConvertible {
         _rect
     }
 
+    override func setAxFrame(_ topLeft: Point?, _ size: CGSize?) {
+        guard let topLeft, let size else { return }
+        _rect = Rect(topLeftX: topLeft.x, topLeftY: topLeft.y, width: size.width, height: size.height)
+    }
+
     @MainActor override func getAxSize(_ cm: CancellationMode) async throws -> CGSize? {
         _rect.map { CGSize(width: $0.width, height: $0.height) }
     }

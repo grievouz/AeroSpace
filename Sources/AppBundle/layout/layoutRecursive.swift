@@ -48,6 +48,8 @@ extension TreeNode {
                         window.isFullscreen = false
                         window.setAxFrame(point, CGSize(width: width, height: height))
                     }
+                } else if config.dwindle && !isResizedWithMouse {
+                    lastAppliedLayoutVirtualRect = virtual // dragTilingWindowForDwindle needs the current slot
                 }
             case .tilingContainer(let container):
                 lastAppliedLayoutPhysicalRect = physicalRect
