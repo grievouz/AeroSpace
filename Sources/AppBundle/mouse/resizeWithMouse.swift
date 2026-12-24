@@ -32,6 +32,7 @@ func resizedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutabl
 func resetManipulatedWithMouseIfPossible() async throws {
     let wasResized = isResizedWithMouse
     isResizedWithMouse = false
+    defer { dwindleDrag = nil }
     if let manipulatedWindowId = currentlyManipulatedWithMouseWindowId {
         currentlyManipulatedWithMouseWindowId = nil
         // i3-fork: a floating drag ends here - authoritatively rebind the window to the monitor

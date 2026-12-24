@@ -15,6 +15,7 @@ struct DwindleTest {
         config.enableNormalizationFlattenContainers = true
         config.enableNormalizationOppositeOrientationForNestedContainers = true
         workspace = globalFocus.workspace
+        dwindleDrag = nil
     }
 
     private func open(_ id: OpaqueWindowId) async throws -> TestWindow {
@@ -105,18 +106,55 @@ struct DwindleTest {
         }
     }
 
-    @Test func dragRearrangesLive_andSlotFollowsCursor() async throws {
+    /// h[1, 2] / v[1, 2] with a 1920x1080 monitor
+    private func openPair(_ orientation: Orientation) async throws -> (TestWindow, TestWindow) {
         let first = try await open(1)
-        _ = try await open(2)
+        let second = try await open(2)
+        workspace.rootTilingContainer.changeOrientation(orientation)
         try await workspace.layoutWorkspace()
-        try await drag(first, 100, 500) // Own slot
+        return (first, second)
+    }
+
+    @Test func drag_fromRightSideStraightToBottom() async throws {
+        let (_, second) = try await openPair(.v)
+        try await drag(second, 960, 550) // Grab the title bar
+        try await drag(second, 1400, 400)
         assertEquals(layout, .h_tiles([.window(1), .window(2)]))
-        try await drag(first, 1440, 1000)
-        assertEquals(layout, .v_tiles([.window(2), .window(1)]))
-        try await drag(first, 100, 700) // The new slot, though it's far from the previous point
-        assertEquals(layout, .v_tiles([.window(2), .window(1)]))
-        try await drag(first, 960, 50)
+        try await drag(second, 1400, 600)
+        assertEquals(layout, .h_tiles([.window(1), .window(2)]))
+        try await drag(second, 1400, 850) // The cursor never leaves the right half
         assertEquals(layout, .v_tiles([.window(1), .window(2)]))
+    }
+
+    @Test func drag_titleBarGrabDoesNotCount() async throws {
+        let (_, second) = try await openPair(.h)
+        try await drag(second, 1440, 20) // The title bar is close to the top edge
+        try await drag(second, 1440, 100)
+        assertEquals(layout, .h_tiles([.window(1), .window(2)]))
+        try await drag(second, 1440, 540)
+        assertEquals(layout, .h_tiles([.window(1), .window(2)]))
+        try await drag(second, 1440, 900)
+        assertEquals(layout, .v_tiles([.window(1), .window(2)]))
+    }
+
+    @Test func drag_toTop() async throws {
+        let (_, second) = try await openPair(.h)
+        try await drag(second, 1440, 20)
+        try await drag(second, 900, 20)
+        assertEquals(layout, .v_tiles([.window(2), .window(1)]))
+    }
+
+    @Test func drag_centerIsNeutral_andSizesAreKept() async throws {
+        let (first, second) = try await openPair(.v)
+        first.setWeight(.v, 300)
+        second.setWeight(.v, 780)
+        try await workspace.layoutWorkspace()
+        let weight = second.getWeight(.v)
+        for (x, y) in [(960, 310), (1000, 530), (900, 560), (960, 900)] as [(CGFloat, CGFloat)] {
+            try await drag(second, x, y)
+            assertEquals(layout, .v_tiles([.window(1), .window(2)]))
+        }
+        assertEquals(second.getWeight(.v), weight)
     }
 
     @Test func canBeDisabled() async throws {

@@ -423,6 +423,7 @@ By default, a new window joins the row or column of the focused window. With `dw
 The longer side of the focused window is split.
 
 Dragging works the same way: drag a tiling window over another window, and it takes the half that is closest to the cursor (left, right, top or bottom). Windows rearrange while you drag.
+The sides are measured as if the dragged window was already gone. E.g. with two windows, the bottom of the screen always means bottom.
 
 `move-node-to-workspace` and `move-node-to-monitor` split the most recent window of the target workspace.
 Windows in `accordion` containers are not split, new windows join the accordion.

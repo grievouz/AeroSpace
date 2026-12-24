@@ -38,6 +38,7 @@ struct EnableCommand: Command {
             // it here
             currentlyManipulatedWithMouseWindowId = nil
             isResizedWithMouse = false
+            dwindleDrag = nil
             await activateMode_nonCancellable(nil)
         }
         return .succ
