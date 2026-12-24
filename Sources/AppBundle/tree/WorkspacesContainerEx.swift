@@ -44,9 +44,10 @@ extension WorkspacesContainer {
     if let candidate = container.mostRecentChild as? Workspace {
         return candidate
     }
-    return (1 ... Int.max).lazy
-        .map { Workspace.get(byName: String($0)) }
-        .first { $0.isEffectivelyEmpty && !$0.isSelectedOnMonitor && !config.persistentWorkspaces.contains($0.name) && $0.forceAssignedMonitorInfo == nil }
+    let isFree = { @MainActor (it: Workspace) in it.isEffectivelyEmpty && !it.isSelectedOnMonitor && it.forceAssignedMonitorInfo == nil }
+    // i3-fork: prefer workspaces from the config. Users most likely don't have shortcuts for the made-up ones
+    return config.persistentWorkspaces.lazy.map { Workspace.get(byName: $0) }.first(where: isFree)
+        ?? (1 ... Int.max).lazy.map { Workspace.get(byName: String($0)) }.first(where: isFree)
         .orDie("Can't create empty workspace")
 }
 

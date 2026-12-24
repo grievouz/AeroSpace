@@ -22,6 +22,26 @@ struct UnpinnedWorkspacesTest {
         return (main, portrait)
     }
 
+    @Test func testConnectedMonitorGetsFreeWorkspaceFromConfig() {
+        config.persistentWorkspaces = ["1", "2", "3"]
+        let main = unsafe testMonitors[0]
+        assertTrue(Workspace.get(byName: "1").focusWorkspace())
+        TestWindow.new(id: 1, parent: Workspace.get(byName: "2").rootTilingContainer)
+
+        let (_, portrait) = attachSecondMonitor()
+        assertEquals(portrait.visibleWorkspace.name, "3") // 1 is visible, 2 has windows
+        assertEquals(main.visibleWorkspace.name, "1")
+    }
+
+    @Test func testConnectedMonitorGetsNewWorkspaceIfAllAreTaken() {
+        config.persistentWorkspaces = ["1", "2"]
+        assertTrue(Workspace.get(byName: "1").focusWorkspace())
+        TestWindow.new(id: 1, parent: Workspace.get(byName: "2").rootTilingContainer)
+
+        let (_, portrait) = attachSecondMonitor()
+        assertEquals(portrait.visibleWorkspace.name, "3")
+    }
+
     @Test func testSwitchToEmptyInvisibleWorkspaceSummonsItToFocusedMonitor() async {
         let (main, portrait) = attachSecondMonitor()
         let portraitWsBefore = portrait.visibleWorkspace
