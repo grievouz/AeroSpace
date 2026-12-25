@@ -40,6 +40,11 @@ default-root-container-orientation = 'auto'
 # Fallback value (if you omit the key): dwindle = false
 dwindle = true
 
+# Right alt (option) never triggers shortcuts, apps receive it instead (fork feature).
+# Useful for special characters, and for alt shortcuts in terminal
+# Fallback value (if you omit the key): ignore-right-alt = false
+ignore-right-alt = false
+
 # Hold the key to see all shortcuts (fork feature)
 # Fallback value (if you omit the key): the feature is disabled
 shortcut-help-key = 'alt-shift-slash'

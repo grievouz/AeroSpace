@@ -430,6 +430,14 @@ Windows in `accordion` containers are not split, new windows join the accordion.
 
 While dwindle is enabled, `enable-normalization-opposite-orientation-for-nested-containers` is ignored.
 
+[#ignore-right-alt]
+=== Ignore right alt
+
+NOTE: This is a fork feature. Upstream AeroSpace releases reject the `ignore-right-alt` key.
+
+With `ignore-right-alt = true`, only left alt (option) triggers AeroSpace shortcuts. While right alt is held, apps receive the key presses.
+Terminals usually need to be configured to treat right option as alt. E.g. `window.option_as_alt = "OnlyRight"` in Alacritty.
+
 [#shortcut-help]
 === Shortcut help
 

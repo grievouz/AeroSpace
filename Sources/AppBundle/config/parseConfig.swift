@@ -144,6 +144,7 @@ private let configParser: [String: any ParserProtocol<Config>] = [
     "default-root-container-orientation": Parser(\.defaultRootContainerOrientation, parseDefaultContainerOrientation),
 
     "dwindle": Parser(\.dwindle, parseBool),
+    "ignore-right-alt": Parser(\.ignoreRightAlt, parseBool),
     "experimental-native-tabs": Parser(\.experimentalNativeTabs, parseBool),
     "start-at-login": Parser(\.startAtLogin, parseBool),
     "auto-reload-config": Parser(\.autoReloadConfig, parseBool),

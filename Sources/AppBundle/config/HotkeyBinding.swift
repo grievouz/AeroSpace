@@ -29,6 +29,50 @@ extension HotKey {
     }
 }
 
+@MainActor private func enableHotkeysOfActiveMode() {
+    let bindings = activeMode.flatMap { config.modes[$0] }?.bindings ?? [:]
+    let isAllowed = { (key: HotKey) in !isRightAltHeld || !key.keyCombo.modifiers.contains(.option) }
+    for (binding, key) in hotkeys {
+        key.isEnabled = bindings.keys.contains(binding) && isAllowed(key)
+    }
+    if let shortcutHelpHotkey {
+        shortcutHelpHotkey.isEnabled = activeMode != nil && isAllowed(shortcutHelpHotkey)
+        if !shortcutHelpHotkey.isEnabled { ShortcutHelpPanel.shared.close() } // The key up event won't come
+    }
+}
+
+@MainActor private var isRightAltHeld = false
+@MainActor private var rightAltMonitors: [Any] = []
+
+/// Global hotkeys can't tell left alt from right alt. That's why alt hotkeys are unregistered while right alt is held.
+/// shortcut: the hotkey still triggers if the key is pressed within few milliseconds after right alt.
+/// Migrate to CGEvent.tapCreate if it becomes a problem
+@MainActor func syncIgnoreRightAlt(_ config: Config) {
+    if config.ignoreRightAlt == !rightAltMonitors.isEmpty { return }
+    if !config.ignoreRightAlt {
+        rightAltMonitors.forEach(NSEvent.removeMonitor)
+        rightAltMonitors = []
+        isRightAltHeld = false // The caller re-enables hotkeys
+        return
+    }
+    let onFlagsChanged = { @MainActor (event: NSEvent) in
+        let isHeld = event.modifierFlags.containsRightAlt
+        if isHeld == isRightAltHeld { return }
+        isRightAltHeld = isHeld
+        enableHotkeysOfActiveMode()
+    }
+    // The global monitor doesn't receive events that are sent to AeroSpace itself
+    rightAltMonitors = [
+        NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { onFlagsChanged($0) },
+        NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { onFlagsChanged($0); return $0 },
+    ].filterNotNil()
+}
+
+extension NSEvent.ModifierFlags {
+    /// AppKit doesn't have API for it, but passes the device-dependent bits from IOLLEvent.h through
+    var containsRightAlt: Bool { rawValue & UInt(NX_DEVICERALTKEYMASK) != 0 }
+}
+
 @MainActor var activeMode: String? = mainModeId
 @MainActor func activateMode_nonCancellable(_ targetMode: String?) async {
     let targetBindings = targetMode.flatMap { config.modes[$0] }?.bindings ?? [:]
@@ -48,15 +92,7 @@ extension HotKey {
             }
         })
     }
-    for (binding, key) in hotkeys {
-        key.isEnabled = targetBindings.keys.contains(binding)
-    }
-    if targetMode == nil { // AeroSpace is disabled
-        shortcutHelpHotkey?.isEnabled = false
-        ShortcutHelpPanel.shared.close()
-    } else if let shortcutHelpHotkey {
-        shortcutHelpHotkey.isEnabled = true
-    } else if let key = config.shortcutHelpKey {
+    if targetMode != nil, shortcutHelpHotkey == nil, let key = config.shortcutHelpKey {
         shortcutHelpHotkey = HotKey(
             key: key.keyCode,
             modifiers: key.modifiers,
@@ -66,6 +102,7 @@ extension HotKey {
     }
     let oldMode = activeMode
     activeMode = targetMode
+    enableHotkeysOfActiveMode()
     if oldMode != targetMode {
         broadcastEvent(.modeChanged(mode: targetMode))
         _ = await config.onModeChanged.run(.defaultEnv, .emptyStdin)
